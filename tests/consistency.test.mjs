@@ -12,7 +12,8 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -84,4 +85,34 @@ test("every operator in the grammar is in the README operator reference", () => 
   const readme = read("README.md");
   const missing = [...operators].filter((op) => !readme.includes(`\`${op}\``));
   assert.deepEqual(missing, [], `operators missing from README.md: ${missing.join(", ")}`);
+});
+
+test("the AGENTS.md block in the README says what SPEC.md and the generator say", () => {
+  const block = read("README.md").match(/<!-- agents-md:start -->\n([\s\S]*?)<!-- agents-md:end -->/)?.[1];
+  assert.ok(block, "README.md has no <!-- agents-md:start --> … <!-- agents-md:end --> block");
+
+  // Every spec link lands on a heading, slugged the way GitHub and the site both slug it.
+  const slug = (h) => h.toLowerCase().replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-");
+  const anchors = new Set([...read("SPEC.md").matchAll(/^#{2,3} (.+)$/gm)].map((m) => slug(m[1])));
+  const linked = [...block.matchAll(/openpredicate\.tech\/spec\/#([\w-]+)/g)].map((m) => m[1]);
+  assert.ok(linked.length > 0, "the block links no section of the specification");
+  for (const a of linked) assert.ok(anchors.has(a), `the block links #${a}, which SPEC.md has no heading for`);
+
+  // The five rejection conditions are §8's, all of them and no others.
+  const errors = read("SPEC.md").split(/^## 8\. /m)[1].split(/^## 9\. /m)[0];
+  const conditions = [...errors.matchAll(/^\| `([a-z-]+)` \|/gm)].map((m) => m[1]);
+  const named = conditions.filter((c) => block.includes(`\`${c}\``));
+  assert.deepEqual(named, conditions, "the block does not name every condition in SPEC.md §8");
+
+  // The command is the package's, and it runs as written.
+  const pkg = JSON.parse(read("package.json"));
+  const command = block.match(/`npx (\S+) <resource\.schema\.json> (.*?)`/);
+  assert.ok(command, "the block has no generator command");
+  assert.equal(command[1], pkg.name, "the block's npx command names the wrong package");
+  const out = join(mkdtempSync(join(tmpdir(), "agents-md-")), "pet.filter.json");
+  const bin = Object.values(pkg.bin)[0];
+  execFileSync(process.execPath, [join(root, bin), join(root, "examples/pet.schema.json"),
+    "--id", "https://api.example.com/schemas/pet.filter.json", "--out", out], { stdio: "pipe" });
+  assert.ok(existsSync(out), "the generator command in the block wrote nothing");
+  assert.deepEqual(command[2].match(/--[\w-]+/g), ["--id", "--out"], "update this test if the block's flags change");
 });
