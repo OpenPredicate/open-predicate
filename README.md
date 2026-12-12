@@ -25,6 +25,7 @@ One schema, two integration points, because JSON Schema is what both already spe
 - **Schema** — [`open-predicate-schema.json`](./open-predicate-schema.json) (JSON Schema draft 2020-12)
 - **Semantics** — [`SPEC.md`](./SPEC.md) — nulls, paths, coercion, errors, limits
 - **MCP server** — [`examples/mcp-server/`](https://github.com/OpenPredicate/open-predicate/tree/main/examples/mcp-server) — a search tool with the language as its `inputSchema`, runnable
+- **HTTP server** — [`examples/http-server/`](https://github.com/OpenPredicate/open-predicate/tree/main/examples/http-server) — `POST /pets/search` from the OpenAPI 3.1 example, with strict parsing, two-stage validation, §8 problems and an evaluator that passes the conformance vectors
 - **OpenAPI documents** — [`examples/`](https://github.com/OpenPredicate/open-predicate/tree/main/examples) — working 3.1 (`POST /…/search`) and 3.2 (`QUERY`) integrations
 - **Generator** — [`tools/generate-filter-schema.mjs`](./tools/generate-filter-schema.mjs) — turns a resource's JSON Schema, plus the slice of the language you can serve, into a per-field filter schema
 - **Compared with GraphQL** — [`COMPARISON.md`](./COMPARISON.md) — what this overlaps with, what it does not, and what a JSON-Schema-native alternative would still need
@@ -305,7 +306,7 @@ npx @open-predicate/open-predicate conformance --url http://localhost:3000/pets/
 npx @open-predicate/open-predicate conformance --module ./evaluate.mjs --profile strings   # each profile you advertise
 ```
 
-The module form is the one to reach for: a few lines of adapter around whatever your implementation's own API is. [`experiments/filter-to-sql/evaluate.mjs`](https://github.com/OpenPredicate/open-predicate/blob/main/experiments/filter-to-sql/evaluate.mjs) is one. The URL form POSTs `{ "filter": … }` and needs the service to be serving exactly the vectors' records. Either way it names each failing vector with the SPEC.md section that decides it, and exits non-zero. Without `--profile` it runs `core`; run every profile you advertise, because §2.1 requires one to be implemented in full. The vectors include hostile operands, so an implementation that concatenates operands into SQL fails, and so does one whose store a hostile operand damages.
+The module form is the one to reach for: a few lines of adapter around whatever your implementation's own API is. [`experiments/filter-to-sql/evaluate.mjs`](https://github.com/OpenPredicate/open-predicate/blob/main/experiments/filter-to-sql/evaluate.mjs) is one, and [`examples/http-server/evaluate.mjs`](https://github.com/OpenPredicate/open-predicate/blob/main/examples/http-server/evaluate.mjs) is an in-memory evaluator that needs no adapter at all. The URL form POSTs `{ "filter": … }` and needs the service to be serving exactly the vectors' records. Either way it names each failing vector with the SPEC.md section that decides it, and exits non-zero. Without `--profile` it runs `core`; run every profile you advertise, because §2.1 requires one to be implemented in full. The vectors include hostile operands, so an implementation that concatenates operands into SQL fails, and so does one whose store a hostile operand damages.
 
 ## Errors
 
@@ -506,6 +507,7 @@ COMPARISON.md                  how this relates to GraphQL, OData and JSON:API
 decisions/                     one numbered record per significant design decision
 tools/generate-filter-schema.mjs   resource schema + capability selection -> filter schema + capabilities
 examples/mcp-server/           a runnable MCP server; the language as a tool's inputSchema
+examples/http-server/          a runnable POST /pets/search, as the OpenAPI 3.1 example describes it
 examples/                      working OpenAPI 3.1 and 3.2 documents
 examples/pet.schema.json       the generator's input, its config, and its committed output beside them
 tests/validate.test.mjs        meta-validation + fixture runner
