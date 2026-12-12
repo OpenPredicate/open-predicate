@@ -62,6 +62,24 @@ minor release may break compatibility, in which case the break is spelled out be
   Refusal counts as the stronger answer: `$like` legitimately rejects a lone `\'` as an invalid
   escape. Verified by mutation — making the compiler interpolate strings fails all three tests.
 
+- **`experiments/intent-to-filter/`, and its result: the agent claim does not hold.** Sixty-three
+  natural-language questions go to six search interfaces and are graded by the row sets the answers
+  return. Sixty are inherited from `experiments/filter-to-sql/cases.mjs`, whose answer key predates
+  the experiment. Every arm runs through one evaluator, and seven predictions were committed before
+  the run. On GPT-5.5 (1,890 calls) the generated filter schema answered 79% correctly, against 89%
+  for a documented search string and 86% for a bespoke JSON dialect documented only in prose, at
+  fifteen times the tokens per correct answer. It also had the highest silent-failure rate of the
+  three, which contradicts the loud-failure argument in README §*Exposing search to an agent*. Four
+  of the seven predictions are refuted. What holds up is generation: it is worth 35 points over the
+  bare narrowed grammar. The run also found the narrowing leak fixed in 0.5.0
+  ([#8](https://github.com/OpenPredicate/open-predicate/issues/8)), and two deliverability problems
+  that are not yet documented. Gemini cannot take the recursive schema at all, and OpenAI accepts
+  it but discards `$defs`, 94% of the file, unless it is dereferenced first. Raw responses are
+  committed, so `npm run intent` regenerates every number without spending anything. The run
+  itself (`npm run intent:run`) needs API keys and is not in CI. `npm run test:intent` runs the
+  pre-flight checks. The experiment adds no dependency. It calls OpenAI, Google and Groq over
+  `fetch`.
+
 ### Fixed
 
 - **The OpenAPI 3.2 example declared `QUERY` where 3.2 does not allow it.** It sat under the Path
