@@ -102,8 +102,10 @@ two silent failures above into errors.
 
 **Return the rejection as a tool error, not a protocol error.** `isError: true`
 with the problem in the content puts the pointer in front of the model, which
-is enough to repair the clause and retry in one round trip. A JSON-RPC error
-gets swallowed by the client.
+is the only way it can repair the clause and retry. A JSON-RPC error gets
+swallowed by the client. Don't expect much repair even so: measured, the model
+fixed a rejected filter on the next turn 4% of the time
+([`experiments/intent-to-filter`](../../experiments/intent-to-filter/README.md)).
 
 ## One tool per resource
 
