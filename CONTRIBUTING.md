@@ -66,7 +66,8 @@ port them:
 [`conformance/core.json`](./conformance/core.json) holds a record set and filters over it, each
 with the exact set of record ids it selects, as plain JSON. It covers every `core` operator,
 three-valued logic and missing versus null, it ships in the package, and
-[`conformance/README.md`](./conformance/README.md) says how to run it against your implementation.
+[`conformance/README.md`](./conformance/README.md) says how to run it against your implementation:
+`npx @open-predicate/open-predicate conformance --module ./evaluate.mjs` does it for you.
 `experiments/filter-to-sql` passes it in `npm run check`.
 
 **The highest-value contributions available are the rest of that suite:** vectors for the other

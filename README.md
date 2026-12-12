@@ -275,6 +275,17 @@ Not every backend can implement every operator, and silently ignoring a clause y
 
 Implement `core` in full; take the rest whole or not at all. Reject unsupported operators with an `unsupported-operator` error, and publish what you accept through a capability document. [SPEC.md §2](./SPEC.md#2-conformance).
 
+### Testing an implementation
+
+[`conformance/`](./conformance/README.md) holds records, filters and the exact ids each filter selects. The package runs them against your evaluator:
+
+```bash
+npx @open-predicate/open-predicate conformance --module ./evaluate.mjs   # exports evaluate(records, filter)
+npx @open-predicate/open-predicate conformance --url http://localhost:3000/pets/search
+```
+
+The module form is the one to reach for: a few lines of adapter around whatever your implementation's own API is. [`experiments/filter-to-sql/evaluate.mjs`](https://github.com/OpenPredicate/open-predicate/blob/main/experiments/filter-to-sql/evaluate.mjs) is one. The URL form POSTs `{ "filter": … }` and needs the service to be serving exactly the vectors' records. Either way it names each failing vector with the SPEC.md section that decides it, and exits non-zero. The vectors include hostile operands, so an implementation that concatenates operands into SQL fails, and so does one whose store a hostile operand damages.
+
 ## Errors
 
 A rejected filter is a `400` that says *which* of five things went wrong — `malformed-query` · `unknown-field` · `unsupported-operator` · `invalid-operand` · `query-too-complex` — and, ideally, where. The envelope is your API's business; if you have no error format already, [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) Problem Details with a `pointer` at the offending clause is the recommended default:
@@ -432,6 +443,9 @@ or invent a filter syntax.
 - Generate each resource's filter schema from its JSON Schema with
   `npx @open-predicate/open-predicate <resource.schema.json> --id <uri> --out <resource>.filter.json`
   and validate every request against that file. Don't write a filter schema by hand.
+- Check the evaluator with `npx @open-predicate/open-predicate conformance --module <evaluate.mjs>`,
+  where the module exports `evaluate(records, filter)` returning the matching ids, and keep it
+  passing.
 - Bind every operand as a query parameter. Never concatenate one into a query. Resolve field paths
   against the fields the endpoint exposes, and reject any other with `unknown-field`
   (https://openpredicate.tech/spec/#7-safety-limits).
@@ -446,7 +460,7 @@ or invent a filter syntax.
 ````
 <!-- agents-md:end -->
 
-Each line is a requirement from [SPEC.md](./SPEC.md) or a step the generator does for you, and `tests/consistency.test.mjs` checks the block against both: the sections it links, the five conditions, the package name and the generator's flags.
+Each line is a requirement from [SPEC.md](./SPEC.md) or a step the package does for you, and `tests/consistency.test.mjs` checks the block against both: the sections it links, the five conditions, the package name, and that both commands run as written.
 
 ## Safety
 

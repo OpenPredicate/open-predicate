@@ -22,6 +22,10 @@
  * Usage:
  *   open-predicate-generate <resource-schema.json> [options]
  *   open-predicate-generate --config <open-predicate.config.json>
+ *   open-predicate-generate conformance --module <file.mjs> | --url <endpoint>
+ *
+ * The last form runs the conformance vectors against an implementation instead;
+ * `conformance --help` describes it (tools/conformance.mjs).
  *
  * `open-predicate-generate` is the installed name; from a clone it is
  * `node tools/generate-filter-schema.mjs`, with the same arguments.
@@ -1167,5 +1171,13 @@ function invokedAsProgram() {
 }
 
 if (invokedAsProgram()) {
-  main(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  // One bin, so `npx @open-predicate/open-predicate` keeps resolving: npx cannot
+  // choose between two. The runner is a subcommand of it instead.
+  if (argv[0] === "conformance") {
+    const { conformanceMain } = await import("./conformance.mjs");
+    process.exitCode = await conformanceMain(argv.slice(1));
+  } else {
+    main(argv);
+  }
 }

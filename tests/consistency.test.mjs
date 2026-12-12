@@ -115,4 +115,11 @@ test("the AGENTS.md block in the README says what SPEC.md and the generator say"
     "--id", "https://api.example.com/schemas/pet.filter.json", "--out", out], { stdio: "pipe" });
   assert.ok(existsSync(out), "the generator command in the block wrote nothing");
   assert.deepEqual(command[2].match(/--[\w-]+/g), ["--id", "--out"], "update this test if the block's flags change");
+
+  // So is the conformance command: the subcommand exists and takes the flag the block gives it.
+  const check = block.match(/`npx (\S+) conformance (--[\w-]+) <evaluate\.mjs>`/);
+  assert.ok(check, "the block has no conformance command");
+  assert.equal(check[1], pkg.name, "the block's conformance command names the wrong package");
+  const help = execFileSync(process.execPath, [join(root, bin), "conformance", "--help"], { encoding: "utf8" });
+  assert.ok(help.includes(check[2]), `conformance --help does not mention ${check[2]}`);
 });

@@ -9,6 +9,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,4 +56,14 @@ test("a vector lifted from cases.mjs still has the case's filter and answer", ()
     assert.deepEqual(vector.filter, source.filter, `${vector.id}: filter differs from cases.mjs`);
     assert.deepEqual([...vector.expect].sort(), [...source.expect].sort(), `${vector.id}: answer differs from cases.mjs`);
   }
+});
+
+test("the conformance runner passes this compiler", executed, () => {
+  const out = execFileSync(process.execPath, [
+    join(root, "tools", "generate-filter-schema.mjs"), "conformance",
+    "--module", join(root, "experiments", "filter-to-sql", "evaluate.mjs"), "--json",
+  ], { encoding: "utf8" });
+  const outcome = JSON.parse(out);
+  assert.equal(outcome.failed, 0, JSON.stringify(outcome.results.filter((r) => !r.pass), null, 2));
+  assert.equal(outcome.passed, core.vectors.length + 1);
 });
