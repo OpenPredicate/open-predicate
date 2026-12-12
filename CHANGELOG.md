@@ -20,6 +20,11 @@ minor release may break compatibility, in which case the break is spelled out be
   (#44) undecided.
 - **`conformance --profile <name>`** runs one profile's vectors. Without it, the runner still runs
   `core`.
+- **The vector files are exported** as `@open-predicate/open-predicate/conformance/<profile>.json`,
+  so an implementation's own test suite can import them by name. Before, the package's `exports`
+  map listed only the schema and the generator. Bundlers and Vitest then refused the import, even
+  though the files were in the tarball. Found while adding an OpenPredicate search endpoint to a
+  starter template ([#31](https://github.com/OpenPredicate/open-predicate/issues/31)).
 
 
 - **An experiment that implements the specification from its prose alone**

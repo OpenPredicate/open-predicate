@@ -41,7 +41,8 @@
   "exports": {
     ".": "./open-predicate-schema.json",
     "./open-predicate-schema.json": "./open-predicate-schema.json",
-    "./generate": "./tools/generate-filter-schema.mjs"
+    "./generate": "./tools/generate-filter-schema.mjs",
+    "./conformance/*.json": "./conformance/*.json"
   },
   "files": [
     "open-predicate-schema.json",

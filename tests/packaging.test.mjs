@@ -33,6 +33,20 @@ test("the schema itself is shipped, because the package is the schema", () => {
   assert.ok(shipped.includes("tools/generate-filter-schema.mjs"));
 });
 
+test("every exports target is shipped, and the conformance vectors resolve by name", () => {
+  // An implementation's test suite reads the vectors from the installed package. Without an
+  // exports entry, a bundler or Vitest refuses "@open-predicate/open-predicate/conformance/core.json"
+  // even though the file is in the tarball, and the adopter reads it by node_modules path instead.
+  const { exports } = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
+  for (const target of Object.values(exports)) {
+    const pattern = new RegExp(`^${target.replace(/^\.\//, "").replace(/[.]/g, "\\.").replace("*", "[^/]+")}$`);
+    assert.ok(shipped.some((f) => pattern.test(f)), `${target} matches no shipped file`);
+  }
+  const vectors = shipped.filter((f) => /^conformance\/[^/]+\.json$/.test(f) && f !== "conformance/vectors.schema.json");
+  assert.ok(vectors.includes("conformance/core.json"));
+  assert.ok(exports["./conformance/*.json"], "the vector files are exported");
+});
+
 test("every relative link in a shipped document points at a shipped file", () => {
   // The package ships a subset of the repository, so a doc that links to
   // ./examples/… reads fine on GitHub and is a dead link for anyone reading
