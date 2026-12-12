@@ -239,7 +239,7 @@ A type mismatch resolves differently for equality than for ordering, and the dif
 
 | Operator family | Type mismatch | Why |
 | --- | --- | --- |
-| `$eq`, `$ne`, `$in`, `$nin`, `$hasAll` | **FALSE** (unequal) | Equality is structural (§5.1). A string and a number are not equal; nothing is unknown about it. So `{"notes": {"$ne": 3}}` **does** match a record whose `notes` is `"hello"`. |
+| `$eq`, `$ne`, `$in`, `$nin`, `$hasAll` | **FALSE** (unequal) | Equality is structural (§5.1). A string and a number are not equal; nothing is unknown about it. So `{"notes": {"$ne": 3}}` **does** match a record whose `notes` is `"hello"`. This is for a value that is present and not `null`: a `null` value is UNKNOWN unless the operand is `null` itself (§4.2, §5.1). |
 | `$gt`, `$gte`, `$lt`, `$lte`, `$between`, `$nbetween` | **UNKNOWN** | No ordering is defined across types (§5.2). |
 | `$like` and friends, `$regex`, `$search`, `$startsWith`, `$endsWith`, `$contains` | **UNKNOWN** | The operator is defined on strings only (§5.5, §5.6). |
 | `$some`, `$every`, `$hasAll`, `$size` | **UNKNOWN** | The operator is defined on arrays only (§5.8). |
@@ -339,7 +339,7 @@ Both bounds SHOULD be of the same type; if they are not, the result is UNKNOWN. 
 
 This differs from MongoDB, which overloads `$in`; the split is intentional, because overloading makes the meaning depend on data the validator cannot see. What v0.4.0 changed is that the element form now names its quantifier, so the two spellings can no longer be mistaken for variants of one operator.
 
-The list is a set: duplicate members are rejected by the schema, and order is not significant. Members are drawn from the same operand grammar as every other operator, so a `$field` reference or a `$literal` may appear among them.
+The list is a set: duplicate members are rejected by the schema, and order is not significant. Members are drawn from the same operand grammar as every other operator, so a `$field` reference or a `$literal` may appear among them where the `refs` profile is offered (§2.1, §5.11).
 
 ### 5.5 Pattern matching — `$like`, `$nlike`, `$ilike`, `$nilike`
 
