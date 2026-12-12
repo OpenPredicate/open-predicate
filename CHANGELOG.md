@@ -18,6 +18,11 @@ minor release may break compatibility, in which case the break is spelled out be
   `$literal` and the cases where a non-string value must not be coerced. `text` has none, because
   §5.12 leaves free-text matching to the server. The ranges vectors leave the empty-range question
   (#44) undecided.
+- **A collections vector for an UNKNOWN element under `$every`** (`w01`). §5.8 makes the
+  quantifiers two-valued over elements: an element whose condition is UNKNOWN does not satisfy
+  `$every`. No vector checked it. An implementation that let an UNKNOWN element through passed every
+  vector, as a mutation of the Python implementation
+  ([open-predicate-python](https://github.com/OpenPredicate/open-predicate-python)) showed.
 - **`conformance --profile <name>`** runs one profile's vectors. Without it, the runner still runs
   `core`.
 - **A search endpoint over HTTP**, in `examples/http-server/`: `POST /pets/search` as
