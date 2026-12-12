@@ -1,0 +1,78 @@
+# Spectral rules for an API whose search operations take an OpenPredicate filter.
+#
+# It ships in the npm package. In your own .spectral.yaml:
+#
+#   extends:
+#     - spectral:oas
+#     - ./node_modules/@open-predicate/open-predicate/rulesets/openpredicate.spectral.yaml
+#
+# or lint with it directly: spectral lint openapi.yaml --ruleset <path to this file>
+#
+# A search operation is `post` on a path ending in /search (OpenAPI 3.1), or a
+# path item's `query` operation (OpenAPI 3.2). The rules check what an adopter,
+# or the coding agent writing the API, most often gets wrong: a search body
+# with no filter, a filter that is not OpenPredicate, no 400 for a rejected
+# filter, and a stringly `?filter=` parameter beside the real thing.
+#
+# Rule names are public: a ruleset that extends this one turns rules off or
+# changes their severity by name. Renaming one is a breaking change.
+#
+# Formats are not restricted, because Spectral's OpenAPI format detection
+# predates 3.2 and would skip a 3.2 document's `query` operations.
+
+rules:
+  openpredicate-search-has-filter:
+    description: A search operation's JSON request body has a `filter` property.
+    message: "A search operation's request body needs a `filter` property holding the OpenPredicate filter."
+    severity: error
+    given:
+      - "$.paths[?(@property.match(/\\/search$/))].post.requestBody.content['application/json'].schema"
+      - "$.paths[*].query.requestBody.content['application/json'].schema"
+    then:
+      field: properties.filter
+      function: truthy
+
+  openpredicate-filter-is-openpredicate:
+    description: >-
+      A search operation's `filter` is the OpenPredicate grammar or a schema generated from it: it
+      carries the grammar's `$id`, or the `$comment` the generator writes naming the grammar.
+    message: "`filter` should $ref open-predicate-schema.json, or a filter schema generated from it."
+    severity: error
+    given:
+      - "$.paths[?(@property.match(/\\/search$/))].post.requestBody.content['application/json'].schema.properties.filter"
+      - "$.paths[*].query.requestBody.content['application/json'].schema.properties.filter"
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          anyOf:
+            - required: [$id]
+              properties:
+                $id: { type: string, pattern: "^https://openpredicate\\.tech/schema/v\\d+\\.\\d+\\.\\d+/open-predicate-schema\\.json$" }
+            - required: [$comment]
+              properties:
+                $comment: { type: string, pattern: "against https://openpredicate\\.tech/schema/v\\d+\\.\\d+\\.\\d+/open-predicate-schema\\.json" }
+
+  openpredicate-search-documents-400:
+    description: A search operation documents the 400 a rejected filter is answered with (SPEC.md §8).
+    message: "A search operation should document a 400 response for a rejected filter."
+    severity: warn
+    given:
+      - "$.paths[?(@property.match(/\\/search$/))].post.responses"
+      - "$.paths[*].query.responses"
+    then:
+      field: "400"
+      function: truthy
+
+  openpredicate-no-filter-query-parameter:
+    description: No query parameter named `filter`. A filter in a query string is a second, unvalidated syntax.
+    message: "A `filter` query parameter is a second filter syntax; take the OpenPredicate filter in the request body."
+    severity: warn
+    given:
+      - "$.paths[*].parameters[?(@.in == 'query')]"
+      - "$.paths[*][*].parameters[?(@.in == 'query')]"
+    then:
+      field: name
+      function: pattern
+      functionOptions:
+        notMatch: "^filter$"

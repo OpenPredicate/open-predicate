@@ -103,6 +103,9 @@ jobs:
       # reasons none of them contain. Bump it deliberately, in a PR of its own.
       - run: npx --yes @redocly/cli@2.91.0 lint examples/openapi-3.1-post-search.yaml
       - run: npx --yes @redocly/cli@2.91.0 lint examples/openapi-3.2-query-method.yaml
+      # The Spectral ruleset adopters lint with: every rule fires on its fail- fixture and
+      # stays quiet on the examples. Spectral is pinned inside the script, for the same reason.
+      - run: node rulesets/check.mjs
 
   # The site renders SPEC.md, generates its operator reference from the schema, and serves the
   # schema at its $id, and some of its pages are written by hand against the spec. So a spec

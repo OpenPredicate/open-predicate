@@ -1,0 +1,11 @@
+# expect: openpredicate-no-filter-query-parameter
+openapi: 3.1.0
+info: { title: fixture, version: '1' }
+paths:
+  /pets:
+    get:
+      parameters:
+        - { name: filter, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: ok }

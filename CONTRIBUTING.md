@@ -104,11 +104,11 @@ npm run check     # npm test, plus the filter-to-SQL experiment suite: what CI r
 ```
 
 CI additionally runs the suite on Node 20, 22 and 24, lints both OpenAPI example documents with
-`@redocly/cli`, and builds [openpredicate.tech](https://github.com/OpenPredicate/openpredicate.tech)
+`@redocly/cli`, checks the Spectral ruleset against its fixtures (`npm run test:ruleset`), and builds [openpredicate.tech](https://github.com/OpenPredicate/openpredicate.tech)
 against your change, so a change that would break the site fails here rather than after release.
 If it needs a site change too, push a branch with the same name to the site repository; CI uses it
 instead of the site's `main`. Everything is ESM JavaScript on Node with no runtime dependencies; the only
-dev-dependencies are `ajv` and `ajv-formats`. Please keep it that way — a specification repository
+dev-dependencies are `ajv` and `ajv-formats`. Redocly and Spectral run through a pinned `npx`, not as dependencies. Please keep it that way — a specification repository
 that is expensive to check out is a specification with fewer implementations.
 
 A few invariants the tests enforce, so you find out from CI rather than from review: the schema
