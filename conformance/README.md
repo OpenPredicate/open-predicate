@@ -44,6 +44,10 @@ language:
 3. Compare them with `expect` **as a set**. Order is not significant, and the answer has to be
    exact: an extra id is as wrong as a missing one.
 
+From JavaScript, a test suite can import the files by name, for example
+`import core from "@open-predicate/open-predicate/conformance/core.json" with { type: "json" }`, and
+run each vector as a test case.
+
 `sections` names the parts of SPEC.md that decide an answer, and `note` says why, for the cases
 where the answer is not obvious. Most of them are about nulls and absent fields.
 
