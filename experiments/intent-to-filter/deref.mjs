@@ -91,6 +91,43 @@ export function dereference(schema, { maxDepth = MAX_DEPTH } = {}) {
   return walk(root, 0, new Set());
 }
 
+/**
+ * Inline every reference, and stub only the ones that recurse.
+ *
+ * `dereference` above cuts at a fixed reference *depth*, not at recursion, so at its default of 1
+ * it stubs every second-level reference whether or not it is recursive: the operand of `$eq` and
+ * `$ne` on every field, the members of `$in`, the bounds of `$between`, and every field of an
+ * element inside `$some`. Found in December, when a model reading the flattened schema reported
+ * that it could not see a vaccination's fields, or the type of an `$eq` operand. It is kept as it
+ * was, because it is what the September run sent as the jql-generated arm.
+ *
+ * This is the flattening that run meant to send. A reference is stubbed only where it re-enters the
+ * whole filter (`#`) or a definition already being expanded, so the top-level filter is described
+ * completely and only nested logical operands are described in a sentence.
+ */
+export function flattenAtRecursion(schema) {
+  const walk = (node, stack) => {
+    if (node === null || typeof node !== "object") return node;
+    if (Array.isArray(node)) return node.map((member) => walk(member, stack));
+    if (typeof node.$ref === "string") {
+      const { $ref, ...siblings } = node;
+      if ($ref === "#" || stack.includes($ref)) {
+        return { type: "object", description: "A nested filter: the same shape as the whole filter.", ...walk(siblings, stack) };
+      }
+      const target = resolvePointer(schema, $ref);
+      if (target === undefined) return { type: "object" };
+      return { ...walk(target, [...stack, $ref]), ...walk(siblings, stack) };
+    }
+    const out = {};
+    for (const [key, value] of Object.entries(node)) {
+      if (DROP.includes(key)) continue;
+      out[key] = walk(value, stack);
+    }
+    return out;
+  };
+  return walk(schema, ["#"]);
+}
+
 /** Gemini additionally rejects these, even with no reference left in the tree. */
 const GEMINI_DROP = ["title", "default", "additionalProperties", "examples", "minProperties", "uniqueItems", "const"];
 

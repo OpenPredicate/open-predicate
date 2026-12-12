@@ -31,6 +31,15 @@ minor release may break compatibility, in which case the break is spelled out be
   gaps the schema or another section already settles. It also showed that no vector exercises a
   profile other than `core`.
 
+- **The intent-to-filter schema arms, re-run with the schema intact**
+  ([#26](https://github.com/OpenPredicate/open-predicate/issues/26)). Claude Opus 5.5 subagents
+  stood in for a provider, through `experiments/intent-to-filter/subagent.mjs`. The generated schema
+  with `$defs` intact and a correct flattening each scored 90% ± 8 over 59 graded questions, and
+  failed on the same five. The run found that the September `jql-generated` arm was sent a
+  defective flattening, which stubbed every field's operands. That alone accounts for the 78% it
+  scores. `deref.mjs` gains `flattenAtRecursion()`, which stubs only real recursion. The September
+  figures for the schema arms measure a degraded delivery until they are re-run.
+
 ### Changed
 
 - **Two sentences clarified, with no change to any requirement**
@@ -42,6 +51,9 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ### Fixed
 
+- **`experiments/intent-to-filter/report.mjs` could not grade any run.** Its differential database
+  registered the compiler's regex function under the name it had before the 0.6.0 rename, so the
+  first graded `$regex` filter threw. The function is registered as `op_regex` now.
 - **The reference compiler matched `$ne` against a field reference that resolved to nothing.**
   `{"weightKg": {"$ne": {"$field": "shelter.capacity"}}}` selected a record with no
   `shelter.capacity`, where §5.11 makes the comparison UNKNOWN. Equality between two fields now
