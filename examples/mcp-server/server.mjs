@@ -97,6 +97,18 @@ addFormats(ajv);
 const validateFilter = ajv.compile(FILTER_SCHEMA);
 
 /**
+ * The published grammar, checked first. The generated schema cannot tell a
+ * misspelled operator from a real one this endpoint does not offer: both are
+ * a `$` member it does not allow. SPEC.md §8 calls the first malformed-query
+ * and the second unsupported-operator, and an agent repairs them differently,
+ * by fixing the spelling or by choosing another operator. The grammar knows
+ * every operator the language has, so whatever fails it is malformed.
+ */
+const validateGrammar = ajv.compile(
+  JSON.parse(readFileSync(join(here, "..", "..", "open-predicate-schema.json"), "utf8")),
+);
+
+/**
  * ajv reports where a filter stopped matching; SPEC.md §8 asks which of five
  * things went wrong. The mapping is coarse on purpose — what an agent needs is
  * a distinguishable condition and a pointer at the clause, not a taxonomy.
@@ -158,7 +170,22 @@ db.exec(DDL);
   for (const row of rows()) insert.run(...row);
 }
 
+/** A filter the language itself rejects: report where, and nothing more. */
+function malformed(errors) {
+  const extra = errors.find((e) => e.keyword === "additionalProperties");
+  const at = extra
+    ? `${extra.instancePath}/${pointerEscape(extra.params.additionalProperty)}`
+    : errors.reduce((a, b) => (b.instancePath.length > a.instancePath.length ? b : a)).instancePath;
+  const detail = extra
+    ? `${extra.params.additionalProperty} is not an OpenPredicate operator.`
+    : `${at || "the filter"} is not a well-formed OpenPredicate filter.`;
+  return { type: "malformed-query", title: "Malformed query", detail, pointer: `/filter${at}` };
+}
+
 function searchPets({ filter, limit = 20 }) {
+  if (!validateGrammar(filter)) {
+    return { problem: malformed(validateGrammar.errors) };
+  }
   if (!validateFilter(filter)) {
     return { problem: problemFromAjv(validateFilter.errors) };
   }

@@ -113,6 +113,13 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ### Fixed
 
+- **The example MCP server reported a misspelled operator as `unsupported-operator`**
+  ([#38](https://github.com/OpenPredicate/open-predicate/issues/38)). It validated only against
+  the generated schema, which rejects `$eqq` and an unoffered `$regex` alike. SPEC.md §8 calls an
+  unknown operator `malformed-query`, and an agent told an operator is unsupported tries another
+  rather than fixing the spelling. The server now checks the published grammar first. The demo
+  shows both cases, and a new test drives the server over stdio and checks the condition and the
+  pointer for each kind of rejection.
 - **The OpenAPI 3.2 example declared `QUERY` where 3.2 does not allow it.** It sat under the Path
   Item's `additionalOperations`, which 3.2 reserves for methods that have no fixed field; `QUERY`
   has one, `query`, beside `get` and `post`. The example, its header comment and the README snippet
