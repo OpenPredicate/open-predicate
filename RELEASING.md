@@ -186,7 +186,11 @@ node sync.mjs v0.6.0     # pulls SPEC.md, CHANGELOG.md, COMPARISON.md, the examp
 
 `sync.mjs` reads the grammar version out of the schema's own `$id` and writes the file to the directory that `$id` names, so a release that moves the grammar **adds** a directory rather than overwriting a published one. That is what keeps the versioned URLs immutable, as SPEC.md §9 requires. Cache headers are decided at build time and written to `dist/_headers`, because Netlify cannot scope headers per deploy context in `netlify.toml`.
 
-So the order is: tag here → GitHub Release → npm publishes over OIDC → `node sync.mjs <tag>` there → commit and deploy. Skipping the last step leaves the new grammar version unresolvable while the package already references it.
+So the order is: tag here → GitHub Release → npm publishes over OIDC → the site's `sync-spec.yml` opens a sync PR → merge it, and Netlify deploys. Skipping the last step leaves the new grammar version unresolvable while the package already references it.
+
+The release workflow's `site` job dispatches `sync-spec.yml` the moment npm has published, if the repository holds a `SITE_SYNC_TOKEN` secret: a fine-grained personal access token scoped to `OpenPredicate/openpredicate.tech` with *Actions: read and write*, and nothing else. Without it the job warns and the site's daily run opens the same PR within a day. Either way the PR is the human step; nothing publishes to the site unread.
+
+Surprises are found earlier than that. CI's `site` job builds the site against every pull request here (`node sync.mjs --from <checkout>`), so by the time a release is tagged, the sync PR it produces has already passed once.
 
 The schema can also be vendored directly. It is self-contained and has no runtime dependencies:
 
