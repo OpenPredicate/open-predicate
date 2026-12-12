@@ -31,7 +31,7 @@ examples. See "The site" below.
 | Schema, fixtures, generator, packaging, consistency, guard | `npm test` |
 | The filter-to-SQL experiment suite | `npm run test:experiment` |
 | Regenerate the generator's committed example | `npm run generate:example` |
-| Lint the OpenAPI examples (CI does this) | `npx --yes @redocly/cli@2.53.3 lint examples/<file>.yaml` (the version CI pins) |
+| Lint the OpenAPI examples (CI does this) | `npx --yes @redocly/cli@2.91.0 lint examples/<file>.yaml` (the version CI pins) |
 | Build the site against this checkout | in an openpredicate.tech checkout: `node sync.mjs --from ../open-predicate && npm test` |
 
 Node is pinned for development in `.nvmrc`; the package supports `engines.node` and CI runs Node
