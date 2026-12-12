@@ -98,8 +98,11 @@ jobs:
           node-version: '22'
       # Keeps the README's integration snippets honest: they are extracted from
       # these files, so if the specs stop resolving the docs are already wrong.
-      - run: npx --yes @redocly/cli@latest lint examples/openapi-3.1-post-search.yaml
-      - run: npx --yes @redocly/cli@latest lint examples/openapi-3.2-query-method.yaml
+      #
+      # Pinned: with @latest, a new upstream rule turns every open PR red at once, for
+      # reasons none of them contain. Bump it deliberately, in a PR of its own.
+      - run: npx --yes @redocly/cli@2.53.3 lint examples/openapi-3.1-post-search.yaml
+      - run: npx --yes @redocly/cli@2.53.3 lint examples/openapi-3.2-query-method.yaml
 
   # The site renders SPEC.md, generates its operator reference from the schema, and serves the
   # schema at its $id, and some of its pages are written by hand against the spec. So a spec
