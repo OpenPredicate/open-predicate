@@ -1,9 +1,10 @@
 # OpenAPI 3.2 — the QUERY HTTP method.
 #
-# 3.2 added `additionalOperations` to the Path Item Object, which is how methods
-# outside the fixed set are described. QUERY (RFC 10008) is safe and idempotent
-# and carries a request body, which is exactly what a search needs: it says
-# "this is a read" in a way POST cannot.
+# 3.2 gave QUERY its own fixed field on the Path Item Object, `query`, beside
+# `get` and `post`. (`additionalOperations`, also new in 3.2, is for methods that
+# have no fixed field, and must not be used for one that does.) QUERY (RFC 10008)
+# is safe and idempotent and carries a request body, which is exactly what a
+# search needs: it says "this is a read" in a way POST cannot.
 #
 # QUERY is standards-track as of June 2026, but deployed support trails the RFC,
 # so ship POST /search alongside it — see openapi-3.1-post-search.yaml — and let
@@ -41,46 +42,45 @@ paths:
         '400':
           $ref: '#/components/responses/InvalidQuery'
 
-    additionalOperations:
-      QUERY:
-        operationId: queryPets
-        summary: Search pets
-        description: |
-          A safe, idempotent read whose parameters travel in the request body.
+    query:
+      operationId: queryPets
+      summary: Search pets
+      description: |
+        A safe, idempotent read whose parameters travel in the request body.
 
-          Because QUERY is safe, the response is cacheable. A server that wants
-          the result to be addressable SHOULD return `Content-Location` pointing
-          at a URL that yields the same representation via GET.
-        requestBody:
-          required: true
+        Because QUERY is safe, the response is cacheable. A server that wants
+        the result to be addressable SHOULD return `Content-Location` pointing
+        at a URL that yields the same representation via GET.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PetSearchRequest'
+            examples:
+              compound:
+                summary: Nested logic with a range and a set
+                value:
+                  filter:
+                    $and:
+                      - status: available
+                      - $or:
+                          - species: { $in: [cat, dog] }
+                          - tags: { $some: { $in: [rescue, senior] } }
+                      - born: { $gte: '2020-01-01' }
+      responses:
+        '200':
+          description: Matching pets
+          headers:
+            Content-Location:
+              description: A GET-addressable URL yielding this same representation, when one exists.
+              schema: { type: string, format: uri-reference }
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PetSearchRequest'
-              examples:
-                compound:
-                  summary: Nested logic with a range and a set
-                  value:
-                    filter:
-                      $and:
-                        - status: available
-                        - $or:
-                            - species: { $in: [cat, dog] }
-                            - tags: { $some: { $in: [rescue, senior] } }
-                        - born: { $gte: '2020-01-01' }
-        responses:
-          '200':
-            description: Matching pets
-            headers:
-              Content-Location:
-                description: A GET-addressable URL yielding this same representation, when one exists.
-                schema: { type: string, format: uri-reference }
-            content:
-              application/json:
-                schema:
-                  $ref: '#/components/schemas/PetPage'
-          '400':
-            $ref: '#/components/responses/InvalidQuery'
+                $ref: '#/components/schemas/PetPage'
+        '400':
+          $ref: '#/components/responses/InvalidQuery'
 
 components:
   securitySchemes:

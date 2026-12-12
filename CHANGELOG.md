@@ -62,6 +62,15 @@ minor release may break compatibility, in which case the break is spelled out be
   Refusal counts as the stronger answer: `$like` legitimately rejects a lone `\'` as an invalid
   escape. Verified by mutation — making the compiler interpolate strings fails all three tests.
 
+### Fixed
+
+- **The OpenAPI 3.2 example declared `QUERY` where 3.2 does not allow it.** It sat under the Path
+  Item's `additionalOperations`, which 3.2 reserves for methods that have no fixed field; `QUERY`
+  has one, `query`, beside `get` and `post`. The example, its header comment and the README snippet
+  extracted from it all said otherwise, so a document copied from them was invalid 3.2. All three
+  now use `query`. CI's `@redocly/cli` pin moves to 2.91.0, the release whose
+  `spec-no-invalid-additionalOperations` rule reported it.
+
 ## [0.6.2] — 2026-09-14
 
 **A packaging release, again.** The schema is still byte-identical and the `$id` still names

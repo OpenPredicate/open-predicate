@@ -201,25 +201,24 @@ components:
 
 ### OpenAPI 3.2 — the `QUERY` method
 
-3.2 added `additionalOperations`, which is how methods outside the fixed set are described:
+3.2 gives `QUERY` its own field on the Path Item, `query`, beside `get` and `post`. (Its `additionalOperations` is for methods with no field of their own, and must not carry `QUERY`.)
 
 ```yaml
 paths:
   /pets:
-    additionalOperations:
-      QUERY:
-        operationId: queryPets
-        requestBody:
-          required: true
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PetSearchRequest' }
-        responses:
-          '200':
-            description: Matching pets
-            headers:
-              Content-Location:
-                schema: { type: string, format: uri-reference }
+    query:
+      operationId: queryPets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PetSearchRequest' }
+      responses:
+        '200':
+          description: Matching pets
+          headers:
+            Content-Location:
+              schema: { type: string, format: uri-reference }
 ```
 
 → [`examples/openapi-3.2-query-method.yaml`](https://github.com/OpenPredicate/open-predicate/blob/main/examples/openapi-3.2-query-method.yaml)
