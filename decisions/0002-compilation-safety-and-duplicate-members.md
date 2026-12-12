@@ -1,6 +1,6 @@
 # 0002 — Compilation safety, and duplicate member names
 
-**Status:** proposed · **Affects:** SPEC.md §2.3 (new), §7 · **Grammar version:** unchanged
+**Status:** accepted and implemented in 0.7.0 (proposed 2026-09-15; accepted 2026-12-12 by the specification editor, no objection having been raised) · **Affects:** SPEC.md §2.3 (new), §7 · **Grammar version:** unchanged
 
 ## Context
 
