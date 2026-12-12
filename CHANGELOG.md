@@ -7,6 +7,17 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-12
+
+**Two requirements the specification relied on, now stated.** Operands MUST be bound rather than
+concatenated into a statement, and a filter with a duplicate member name MUST be rejected
+([`decisions/0002`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0002-compilation-safety-and-duplicate-members.md)).
+The second is the only change a caller can see, and it is why this is a minor release rather than a
+patch: a filter with a duplicate member name had no defined meaning before and is now rejected. The
+grammar is unchanged, the schema is byte-identical and the `$id` still names `v0.4.0`. Also in this
+release: a test that enforces the injection rule, the measurement of the agent claim, and a fix to
+the OpenAPI 3.2 example.
+
 ### Changed
 
 - **Operands MUST be bound, and duplicate member names MUST be rejected.** Two normative
@@ -761,6 +772,7 @@ Initial research draft: `$and`, `$or`, `$not` over eight leaf condition types
 (`$eq`, `$ne`, `$in`, `$nin`, `$like`, `$nlike`, `$gt`/`$gte`/`$lt`/`$lte`/`$between`, `$isnull`),
 laid out as an OpenAPI `components.schemas` fragment.
 
+[0.7.0]: https://github.com/OpenPredicate/open-predicate/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/OpenPredicate/open-predicate/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/OpenPredicate/open-predicate/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/OpenPredicate/open-predicate/compare/v0.5.0...v0.6.0
