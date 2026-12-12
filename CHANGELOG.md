@@ -7,11 +7,398 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ## [Unreleased]
 
-No change to the grammar or to the semantics of evaluation. The only edit to
-`query-language-schema.json` is its root `description`, and its `$id` still names `v0.4.0`.
+### Changed
+
+- **Operands MUST be bound, and duplicate member names MUST be rejected.** Two normative
+  requirements the specification relied on and never stated, argued in
+  [`decisions/0002`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0002-compilation-safety-and-duplicate-members.md).
+  Both were surfaced by writing the security considerations for the IANA media type registration,
+  which RFC 6838 §4.6 makes mandatory — the honest answer required stating, in a document that cites
+  `SPEC.md` as the published specification, that the specification did not address them.
+
+  [SPEC.md §7](./SPEC.md#7-safety-limits) now says that operands are caller-supplied and MUST be
+  passed to a backend as bound parameters or through its own escaping facility, and MUST NOT be
+  concatenated into a statement. The premise of this project is that a JSON predicate compiles to a
+  backend query, so this is the requirement that decides whether an implementation is safe — and it
+  appeared nowhere in the normative text. The project's position already existed everywhere else:
+  `SECURITY.md` lists an injection defect in the filter-to-SQL compiler as in scope, and
+  `experiments/filter-to-sql` has bound every operand from the start.
+
+  The same section adds the asymmetric rule for field paths, which usually cannot be bound as
+  parameters: a path MUST be resolved against the exposed field set (§3.5) and anything
+  unrecognised rejected with `unknown-field`, rather than escaped and passed through. Refusing an
+  unknown path is a whitelist; escaping one is a guess about the backend's quoting rules.
+
+  [SPEC.md §2.3](./SPEC.md#23-the-filter-document) is new and settles duplicate member names.
+  RFC 8259 §4 says names SHOULD be unique and leaves the outcome undefined otherwise, which is
+  tolerable for a document and not for a predicate: this design deliberately validates with a JSON
+  Schema and evaluates somewhere else, so two parsers see the filter. Where they resolve
+  `{"$gt": 18, "$gt": 65}` differently, the filter that was approved is not the filter that ran and
+  neither component has malfunctioned. An implementation MUST now reject a duplicate member name
+  with `malformed-query` rather than prefer an occurrence. The subsection also records that the §7
+  limits bound evaluation rather than parsing, so input must be bounded independently — a parser
+  exhausted by depth has failed before any limit applies.
+
+  **Migration.** Nothing changes for a caller except one case that never had a defined meaning: a
+  filter containing a duplicate member name was previously accepted according to whichever reading
+  the implementation's parser happened to take, and is now rejected. For an implementer, both are
+  no-ops if operands are already bound and the JSON parser already rejects duplicates; otherwise the
+  first describes a vulnerability rather than introducing one, and the second needs a check at the
+  read boundary. `JSON.parse` cannot report duplicates, so this binds the parser, not the validator
+  — which is also why no fixture can express it, as the record explains.
+
+  **The grammar is unchanged.** No operator is added, removed or altered, the schema is
+  byte-identical and the `$id` still names `v0.4.0`. Both requirements constrain implementations
+  rather than the grammar, and §9 ties the `$id` to the grammar — the same reasoning that left the
+  `$id` alone through 0.5.0 and 0.6.0.
 
 ### Added
 
+- **The injection requirement is checkable.**
+  `experiments/filter-to-sql/compile.test.mjs` drives five hostile operands, each carrying a unique
+  sentinel, through every operator family that takes a string operand, in both dialects. For each it
+  requires one of exactly two outcomes: the operand is refused with a `QueryProblem`, or it is bound
+  — never interpolated, and never silently dropped, since a dropped predicate widens the result set.
+  Refusal counts as the stronger answer: `$like` legitimately rejects a lone `\'` as an invalid
+  escape. Verified by mutation — making the compiler interpolate strings fails all three tests.
+
+- **`experiments/intent-to-filter/`, and its result: the agent claim does not hold.** Sixty-three
+  natural-language questions go to six search interfaces and are graded by the row sets the answers
+  return. Sixty are inherited from `experiments/filter-to-sql/cases.mjs`, whose answer key predates
+  the experiment. Every arm runs through one evaluator, and seven predictions were committed before
+  the run. On GPT-5.5 (1,890 calls) the generated filter schema answered 79% correctly, against 89%
+  for a documented search string and 86% for a bespoke JSON dialect documented only in prose, at
+  fifteen times the tokens per correct answer. It also had the highest silent-failure rate of the
+  three, which contradicts the loud-failure argument in README §*Exposing search to an agent*. Four
+  of the seven predictions are refuted. What holds up is generation: it is worth 35 points over the
+  bare narrowed grammar. The run also found the narrowing leak fixed in 0.5.0
+  ([#8](https://github.com/OpenPredicate/open-predicate/issues/8)), and two deliverability problems
+  that are not yet documented. Gemini cannot take the recursive schema at all, and OpenAI accepts
+  it but discards `$defs`, 94% of the file, unless it is dereferenced first. Raw responses are
+  committed, so `npm run intent` regenerates every number without spending anything. The run
+  itself (`npm run intent:run`) needs API keys and is not in CI. `npm run test:intent` runs the
+  pre-flight checks. The experiment adds no dependency. It calls OpenAI, Google and Groq over
+  `fetch`.
+
+### Fixed
+
+- **The OpenAPI 3.2 example declared `QUERY` where 3.2 does not allow it.** It sat under the Path
+  Item's `additionalOperations`, which 3.2 reserves for methods that have no fixed field; `QUERY`
+  has one, `query`, beside `get` and `post`. The example, its header comment and the README snippet
+  extracted from it all said otherwise, so a document copied from them was invalid 3.2. All three
+  now use `query`. CI's `@redocly/cli` pin moves to 2.91.0, the release whose
+  `spec-no-invalid-additionalOperations` rule reported it.
+
+## [0.6.2] — 2026-09-14
+
+**A packaging release, again.** The schema is still byte-identical and the `$id` still names
+`v0.4.0`. 0.6.1 fixed the defects an audit of the package found; this one fixes the ones that
+audit had not looked for, and closes the coverage gaps that let the first set through.
+
+### Fixed
+
+- **35 links in the shipped documents pointed at files that are not shipped.** The package is a
+  subset of the repository, so a relative link into `examples/` reads fine on GitHub and is dead for anyone
+  reading the same file in `node_modules`. npmjs.com hides this for the README — it rewrites relative
+  links against the repository — but only for the README, and only on that page.
+
+  Fixed from both ends. `files` now ships the documents a consumer or a would-be contributor
+  plausibly wants offline: `COMPARISON.md`, `CONTRIBUTING.md`, `GOVERNANCE.md`, `CODE_OF_CONDUCT.md`,
+  `SECURITY.md` and `SUPPORT.md`. Links to things a schema package has no business shipping —
+  `examples/`, `assets/`, `.github/`, `tests/`, `experiments/`, the 39 KB decision record and the
+  maintainer-only `RELEASING.md` — are now absolute. The tarball grew from 61 KB to 77 KB, which is
+  the price of the docs being readable where they are installed.
+
+- **`npx open-predicate` printed npm's `could not determine executable to run`.** The unscoped name
+  is a deprecated placeholder with no code, so npm had no bin to run and said so in its own terms,
+  which tells someone following a stale instruction nothing. It now carries a single executable
+  whose only job is to name the scoped package and exit non-zero. The recipe in
+  [`RELEASING.md`](https://github.com/OpenPredicate/open-predicate/blob/main/RELEASING.md) is updated
+  to reproduce it, and records that `npm deprecate` marks a version rather than a package, so the
+  deprecation has to be re-applied after each publish.
+
+### Added
+
+- **The packed artifact is now tested under every package manager, on every platform that links a
+  bin differently.** The 0.6.0 no-op was a symlink bug, and package managers disagree about
+  symlinks: npm and yarn classic symlink, pnpm writes a shell shim, Yarn Berry's PnP has no
+  `node_modules` at all, and Windows gets `.cmd` wrappers that pass the real path — which is why the
+  bug never existed there. The release gate added in 0.6.1 only ever proved the npm-on-Linux case.
+
+  [`.github/scripts/smoke-packed-artifact.sh`](https://github.com/OpenPredicate/open-predicate/blob/main/.github/scripts/smoke-packed-artifact.sh)
+  installs the tarball and drives the bin, `require()`, the documented ESM import attribute and
+  `./generate` under a named package manager, and CI runs it across npm, pnpm, yarn, yarn-pnp and
+  bun on Linux plus npm on Windows and macOS. The release workflow calls the same script rather than
+  keeping a second copy of the logic.
+
+- **`tests/packaging.test.mjs` asserts the claims a tarball can break.** Every relative link in a
+  shipped document resolves to a shipped file; no shipped document links outside the package; the
+  bin is shipped, non-empty and still has its shebang; and the declared Node floor is the one the
+  code actually needs. It reads the file list from `npm pack --dry-run --json` rather than
+  extracting a tarball, so it needs no `tar` and runs on Windows unchanged.
+
+- **CI declares `permissions: contents: read`.** It had no `permissions` block at all, so it
+  inherited the repository default while `release.yml` had been careful to take none.
+
+## [0.6.1] — 2026-09-14
+
+**A packaging release.** No change to the grammar, the schema or the semantics of evaluation:
+`open-predicate-schema.json` is byte-identical to 0.6.0, and the `$id` still names `v0.4.0`. What
+changed is that the package now works the way 0.6.0 said it did.
+
+### Fixed
+
+- **The CLI did nothing when invoked as a CLI.** `tools/generate-filter-schema.mjs` guarded its entry
+  point with `fileURLToPath(import.meta.url) === process.argv[1]`, and npm installs a `bin` as a
+  **symlink** — so `argv[1]` was `node_modules/.bin/open-predicate-generate` while `import.meta.url`
+  was the file it pointed at. The comparison was false, `main()` never ran, and the process exited
+  **0 having printed nothing**. Every `npx @open-predicate/open-predicate` and every global install
+  was affected in `0.6.0`, the first release to ship a `bin` at all.
+
+  It went unnoticed because the two ways it is exercised here both avoid the symlink:
+  `npm run generate:example` and the tests call the file by path. The same comparison also failed for
+  a plain path invocation anywhere under a symlinked directory — including `/tmp` on macOS, which is
+  a symlink to `/private/tmp`.
+
+  The guard now compares through `realpathSync` on both sides, and `tests/generator.test.mjs` runs
+  the real generator through a real symlink and requires output, so the regression cannot return. It
+  still must not run on import, and that is asserted in the same test.
+
+- **`engines` was missing, so an unsupported Node failed obscurely.** The package now declares
+  `"node": ">=20.10.0"`. That is the real floor, not a guess: the generator uses `parseArgs` from
+  `node:util`, and the consumption path the README documents —
+  `import schema from '@open-predicate/open-predicate' with { type: 'json' }` — needs import
+  attributes, which is 20.10. Without the field, npm had nothing to warn against and a user on an
+  older line got a stack trace instead of a version complaint.
+
+- **The release pipeline never exercised the artifact it publishes.** `npm test` and
+  `npm run generate:example` both invoke the generator by path, which is the one way that never
+  crosses the symlink npm installs a `bin` as — so the no-op above passed every check and shipped.
+  [`.github/workflows/release.yml`](https://github.com/OpenPredicate/open-predicate/blob/main/.github/workflows/release.yml) now packs the tarball, installs
+  it into a scratch project the way a consumer would, and drives every entry point the README
+  documents: the bin through its symlink, `require()`, the ESM import attribute, and
+  `./generate`. It also asserts the generator stays silent when merely imported. A release cannot
+  now ship an artifact whose documented entry points do not work.
+
+### Changed
+
+- **The npm package is scoped: `@open-predicate/open-predicate`.** 0.6.0 named it `open-predicate`,
+  unscoped; it now sits under the `open-predicate` organisation on npmjs.com, which is where the
+  project's packages will live. Nothing was ever published under the unscoped name, so there is no
+  version to migrate from and no redirect to leave behind. GitHub Packages is unaffected — it still
+  carries `@openpredicate/open-predicate`, because that scope has to match the repository owner.
+
+  One consequence worth knowing: `npx` resolves a *package* name, so the generator is now
+  `npx @open-predicate/open-predicate` rather than `npx open-predicate-generate`. The `bin` is
+  still named `open-predicate-generate` once the package is installed.
+
+  The unscoped `open-predicate` is claimed anyway, as a deprecated placeholder holding two files
+  and no code, so the name cannot end up on something unrelated to the project.
+  `npm install open-predicate` prints a redirect to the scoped package. It is not versioned
+  alongside releases and the release pipeline never touches it — see
+  [`RELEASING.md`](https://github.com/OpenPredicate/open-predicate/blob/main/RELEASING.md#the-reserved-unscoped-name).
+
+### Added
+
+- **GitHub Packages has its first copy.** `@openpredicate/open-predicate@0.6.1` is the first version
+  to reach it; npmjs.com had been the only registry carrying anything. Installing from it still needs
+  an `.npmrc` and a token even though it is public, so npmjs.com remains the easier path.
+
+- **0.6.1 is the first release with provenance.** Published over OIDC from the workflow rather than
+  from a laptop, so the tarball carries a SLSA v1 attestation linking it to the run and commit that
+  built it. Verify with `npm view @open-predicate/open-predicate@0.6.1 dist.attestations`.
+
+- **The project has a written governance and contribution process.**
+  [`GOVERNANCE.md`](./GOVERNANCE.md) states how a decision is made and what it costs — editorial,
+  substantive-compatible, or normative, where normative requires a record under
+  [`decisions/`](https://github.com/OpenPredicate/open-predicate/tree/main/decisions), a migration note and a `$id` bump. It sets out how a disputed design
+  call is resolved (answered in writing, then a decision record quoting the objection in the
+  objector's words, then 14-day lazy consensus, then the editor decides **and the dissent is recorded
+  in the record**), what earns commit rights, and an explicit royalty-free patent posture — MIT
+  settles copyright and says nothing about patents, which is the first thing an adopter's lawyer
+  looks for. It also states that there is currently one maintainer and calls that a defect rather
+  than a design.
+
+  [`CONTRIBUTING.md`](./CONTRIBUTING.md) leads with the thing the README already says is most useful
+  — *disagreement* — and makes the three entry points concrete: file a design objection, build an
+  implementation, or claim conformance for a library that already exists. It is candid that
+  `tests/fixtures/` checks schema well-formedness only, has no records or expected results, uses an
+  ajv-flavoured `expectKeyword`, and is excluded from the published package; and it names promoting
+  `experiments/filter-to-sql/cases.mjs` (73 cases over 10 records, already shaped
+  `{group, id, title, filter, expect}`) into a portable conformance suite as the highest-value
+  contribution currently available.
+
+  Also added: [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md), which makes explicit that blunt technical
+  disagreement is welcome and is not incivility, and discloses that a report about the sole
+  maintainer has nowhere independent to go inside the project;
+  [`SECURITY.md`](./SECURITY.md), which defines what a vulnerability even means for a specification
+  — a rule that makes conforming implementations unsafe, a filter that stays inside the §7 limits and
+  is still superlinear, or any path where a predicate ends up dropped, widened or truncated, since
+  that is an authorization bypass wherever filters carry tenancy; [`SUPPORT.md`](./SUPPORT.md); three
+  issue forms; and a pull-request template whose checklist is tied to the invariants the tests
+  already enforce. Discussions and private vulnerability reporting are enabled on the repository.
+
+- **The schema is served from its `$id`.**
+  `https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json` now returns the file it
+  identifies, as `application/schema+json`, with `Access-Control-Allow-Origin: *` so browser-based
+  tooling can fetch it and `Cache-Control: public,max-age=31536000,immutable` because a versioned
+  `$id` never changes (§9). The served bytes are identical to
+  [`open-predicate-schema.json`](./open-predicate-schema.json) in this repository.
+
+  This closes what the README called the one piece of remaining work. The `$ref`-by-URL workflow
+  that [Using it from OpenAPI](./README.md#using-it-from-openapi) and the capability document
+  examples are written around now describes today rather than an intended end state, and the five
+  RFC 9457 problem types under `https://openpredicate.tech/problems/` dereference as well. There is
+  deliberately **no** unversioned or `latest` schema URL; both 404.
+
+  Serving it is a second repository's job, so a release is not finished when the tag is pushed —
+  [`OpenPredicate/openpredicate.tech`](https://github.com/OpenPredicate/openpredicate.tech) vendors
+  the artefacts and has to be synced at the tag. That step is now written down in
+  [`RELEASING.md`](https://github.com/OpenPredicate/open-predicate/blob/main/RELEASING.md#serving-the-schema-from-its-id).
+
+- **Publishing is back on, and npmjs.com authenticates by OIDC.**
+  [`.github/workflows/release.yml`](https://github.com/OpenPredicate/open-predicate/blob/main/.github/workflows/release.yml) publishes to both registries
+  when a GitHub Release is published. The npmjs job uses npm's [trusted
+  publishing](https://docs.npmjs.com/trusted-publishers): it requests `id-token: write` and npm
+  exchanges that for a short-lived credential, so there is **no `NPM_TOKEN` secret** in this
+  repository and nothing to rotate. Provenance is attached automatically, linking each tarball to
+  the workflow run and commit that built it — though only for tarballs the workflow publishes, so
+  0.6.0 has none: its bootstrap publish came from a laptop, which is the one publish OIDC cannot
+  do. 0.6.1 is the first over OIDC. GitHub Packages stays token-authenticated — it has no
+  OIDC equivalent — but `GITHUB_TOKEN` is minted per run and expires with it.
+
+  `.github/scripts/version-published.sh` is restored alongside, so each job skips a version it has
+  already published and a partially-failed release can be re-run safely.
+
+  **The trust is pinned to the repository and to the workflow filename.** Renaming `release.yml`
+  breaks publishing until the trusted publisher is updated to match.
+
+  **npm cannot mint a package's first version over OIDC**, because a trusted publisher can only be
+  attached to a package that already exists. Claiming `@open-predicate/open-predicate` was therefore
+  a one-time manual publish, documented along with everything it cost to get right in
+  [`RELEASING.md`](https://github.com/OpenPredicate/open-predicate/blob/main/RELEASING.md#trusted-publishing-and-the-one-time-bootstrap) — including that
+  *configuring* the trusted publisher needs npm >= 12, which fails with an unexplained `E400` on
+  npm 11 because the older client omits the `permissions` field the registry now requires.
+
+- **`@open-predicate/open-predicate` is on npmjs.com**, public and installable, from `0.6.0` on. The
+  package is the schema: `require()` it, or `import` it with `{ type: 'json' }`. The trusted
+  publisher is configured, so every release from here is published by the workflow rather than by
+  hand. GitHub Packages got its first copy with 0.6.1.
+
+## [0.6.0] — 2026-09-13
+
+**A naming release.** No change to the grammar or to the semantics of evaluation:
+`open-predicate-schema.json` is byte-identical to 0.5.0 apart from three lines — its `$id`, its
+`title` and its `$comment` — and the `$id` still names `v0.4.0`, because the `$id` version tracks
+the grammar and the grammar did not move. Consumers pinning that `$id` have only the new namespace
+to re-point at.
+
+### Changed
+
+- **The name is settled, and the project has a dedicated organisation.** **OpenPredicate** is
+  stewarded by the [OpenPredicate](https://openpredicate.tech) organisation, whose purpose is to
+  carry the grammar to an open standard and push for its adoption. This is the single pass the
+  README promised: the repository, both package names, the schema `$id`, the problem-type URIs,
+  the CLI and the vendor keyword all derive from the one namespace, so nothing is left
+  half-named.
+
+  | | Name |
+  | --- | --- |
+  | Repository | [`OpenPredicate/open-predicate`](https://github.com/OpenPredicate/open-predicate) |
+  | Schema file | `open-predicate-schema.json` |
+  | Schema `$id` | `https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json` |
+  | Problem types | `https://openpredicate.tech/problems/…` |
+  | npm package | `open-predicate` |
+  | GitHub Packages | `@openpredicate/open-predicate` |
+  | CLI | `open-predicate-generate` |
+  | Vendor keyword | `x-open-predicate` |
+  | Generator config | `open-predicate.config.json` |
+
+  **Migration.** Mechanical, and only for identifiers — no filter valid before this release becomes
+  invalid, because the grammar and the evaluation semantics did not move. In a resource schema, the
+  vendor keyword the generator reads is `x-open-predicate`; any other spelling is silently ignored,
+  so a field you meant to exclude would become queryable. Point any `$ref` or pinned `$id` at the
+  `$id` above, and any RFC 9457 `type` matching at the problem base above. A generator config file
+  is `open-predicate.config.json`, or pass it explicitly with `--config`. The `$id` still names
+  `v0.4.0` — the version tracks the grammar, which is unchanged; only the namespace it sits under
+  is new. Nothing was ever served or published under any other namespace or package name, so no
+  working deployment can be pinned elsewhere.
+
+  **On the entries below.** Past releases are written up in these names, so the whole document
+  reads in one vocabulary. Released artefacts are unaffected — this names the project, not history.
+
+### Added
+
+- **Brand assets, in [`assets/`](https://github.com/OpenPredicate/open-predicate/tree/main/assets/).** The `{ > }` mark — JSON braces around a comparison —
+  as SVG and as raster at three sizes, plus a wordmark for light and dark backgrounds.
+  [`assets/README.md`](https://github.com/OpenPredicate/open-predicate/blob/main/assets/README.md) states the palette and the usage rules. The README now
+  opens with the mark. MIT-licensed with the rest of the repository.
+
+## [0.5.0] — 2026-09-13
+
+**A tooling release.** No change to the grammar or to the semantics of evaluation:
+`open-predicate-schema.json` is byte-identical to 0.4.0 apart from its root `description`, and its
+`$id` still names `v0.4.0`, because the `$id` version tracks the grammar and the grammar did not
+move. Consumers pinning that `$id` have nothing to do.
+
+What did move is the generator, which is now the thing an API provider uses when implementing
+search: point it at the resource schema, state the slice of the language you can actually serve,
+and get back a filter schema that permits exactly that slice plus a capability document that
+describes it honestly. It also travels with the package for the first time, as a `bin` named
+`open-predicate-generate`, rather than being a file inside a repository nobody installs.
+
+[SPEC.md](./SPEC.md) gains two clarifications in service of that, both about what an
+implementation may *claim* rather than about what a filter means:
+[§2.1](./SPEC.md#21-profiles) says out loud that accepting part of a profile is permitted and
+advertising it is not, and [§2.2](./SPEC.md#22-capability-discovery) documents the capability
+document's top-level members. No filter valid under 0.4.0 becomes invalid.
+
+### Added
+
+- **The generator selects capabilities, not just profiles**
+  ([#11](https://github.com/OpenPredicate/open-predicate/issues/11)). Profiles are the unit
+  a server advertises, but three shapes do not fit inside one: a backend with `LIKE` and no
+  `POSITION` supports `$like` and not `$contains`; a key-value store cannot implement `$exists` at
+  all; a provider compiling to a flat conjunctive index wants one AND level and no shorthand. Six
+  new knobs, each available as a flag and as a JS API option — `--operators`, `--drop-operators`,
+  `--no-shorthand`, `--max-filter-depth`, `--limits`, and `--config` to hold the combination. What
+  is declined is absent from the generated schema, so a client learns it from validation rather
+  than from an `unsupported-operator` at runtime. Defaults are unchanged: with none of them given
+  the output is byte-identical to before.
+- **`--config <file>`, and `examples/pet.open-predicate.config.json`.** The capability selection is a
+  decision about the endpoint, not a shell invocation, so it goes in a JSON file checked in beside
+  the resource schema and regenerated from. Its keys are the JS API's option names plus `resource`,
+  `out` and `capabilities`; relative paths in it resolve against its own directory, an explicit
+  flag beats it, and an unrecognised key is refused rather than ignored — a misspelled key is a
+  capability that silently did not apply. `npm run generate:example` now runs through one.
+- **`--max-filter-depth <n>`** caps how deep `$and`/`$or`/`$nor`/`$not` may nest: `1` is a flat
+  filter offering no logical operators at all, `2` permits one level of them. JSON Schema
+  cannot count how deep an instance already is, so the filter is emitted as a chain of levels:
+  level *i* offers the logical operators over level *i+1* and the last level does not offer them
+  at all. Every level shares the operand `$defs`, so the cost is *n* copies of a map of `$ref`s.
+  Field-level `$not` is bounded to a single application by the same flag — under Kleene logic
+  `¬¬X ≡ X` even for UNKNOWN, so a negated negation says nothing the plain constraint does not.
+- **`--limits <json|@file>`** puts the SPEC §7 numbers a provider actually enforces into the
+  capability document. They were emitted unconditionally, so every document generated from the CLI
+  claimed `maxDepth: 10, maxClauses: 100, maxSetLength: 1000` whether or not that was true. Where
+  `--max-filter-depth` is given and `maxDepth` is not, the enforced bound is published.
+- **The generator is part of the package.** `tools/` was not in `package.json` `files` and there
+  was no `bin` entry, so the tool the README points readers at could not travel with the package
+  at all. It is now a `bin` named `open-predicate-generate`, with
+  `@open-predicate/open-predicate/generate` exporting `generateFilterSchema` for programmatic use.
+  At the time of this release the repository still published no artifacts, so the command was
+  reachable from a clone or a git install and not from npmjs; what changed here is that it was
+  ready to be, and `npm pack` contained it. Publishing arrived in 0.6.0.
+- **[SPEC.md §2.2](./SPEC.md#22-capability-discovery) documents the capability document's
+  top-level members** — `queryLanguage`, `profiles`, `fields`, `limits` and `filterSchema` — in a
+  table beside the existing per-field one. `limits` appeared in the example and in no table, and
+  `filterSchema`, `itemValues` and `nullable` were emitted by the generator and described nowhere.
+  No normative change to what the members mean.
+- **[SPEC.md §2.1](./SPEC.md#21-profiles) says what a partial profile may and may not do.** The
+  rule was already there — a profile other than `core` is implemented in full or not at all — but
+  it read as a prohibition on the implementation rather than on the advertisement. An endpoint
+  accepting part of a profile is not prohibited from existing; it states what it accepts per path
+  and omits the incomplete profile from `profiles`.
 - **`examples/mcp-server/`** — a runnable MCP server whose one tool, `search_pets`, takes a
   filter as its `filter` argument and nothing else. The tool's `inputSchema` is
   `examples/pet.filter.json` inlined verbatim; validation is ajv against that same file, and
@@ -25,53 +412,26 @@ No change to the grammar or to the semantics of evaluation. The only edit to
   under `properties.filter`, a bundled schema's self-references resolve against its own `$id`, so
   removing the `$id` breaks it — ajv fails to compile it at all.
 
-- **`experiments/intent-to-filter/`** — a second exercise, pre-registered and not yet run. It
-  asks whether a model actually writes better queries against a JSON-Schema-described predicate
-  language than against a documented search string, a prose-documented bespoke JSON query
-  language, or fixed scalar parameters — the comparison README §Why asserts and the repository
-  has never measured. Sixty questions are inherited from `experiments/filter-to-sql/cases.mjs`,
-  whose answer key was hand-derived from SPEC.md months earlier and so cannot have been chosen to
-  flatter the language; three more are authored to tempt the three catalogued mistakes. Five arms
-  share one evaluator, so no arm can win on its own semantics. Seven predictions and their
-  refutation conditions are committed before the run; two of the seven predict against the
-  repository's interest.
-- **The generated schema is not the narrowing the README says it is.** `examples/pet.filter.json`
-  accepts `{"microchip": {"$unknownAs": false}}`; the published grammar rejects it, via
-  `$defs/ConstraintObject.dependentSchemas.$unknownAs` (`minProperties: 2`), and
-  `tests/fixtures/invalid/24-unknownas-alone.json` pins that. The generator drops the rule.
-  `../filter-to-sql` then compiles the filter to `coalesce((), FALSE)`, which SQLite rejects — so a
-  server built as the README recommends answers 500 to a filter its own schema called valid.
-  README claims "Every filter the generated schema accepts is also valid against the published
-  grammar… `tests/generator.test.mjs` asserts this"; that test enumerates fifteen hand-written
-  filters, and a model found a sixteenth on its first pass. Recorded, not yet fixed: the repair
-  belongs in its own change and should replace the enumeration with a property check.
-- **Two of three providers cannot carry the recommended tool definition.** Gemini rejects it with
-  a 400 — its function-declaration schema has no `$ref`, and the grammar is recursive, so it
-  cannot be flattened either. OpenAI accepts it and silently discards `$defs`: measured, the
-  inlined schema bills 704 input tokens against 14,089 for the same schema dereferenced first, so
-  94% of the file — every operator description and every value domain — never reaches the model.
-  README §"Exposing search to an agent" says to inline the schema and mentions neither.
-- Three further findings, all about the *recommended* setup:
-  a generated schema cannot express a `$field` cross-field comparison at all — the generator
-  narrows an operand to the field's own type, leaving the `refs` profile unreachable — emits no
-  indexed paths, and withholds pattern matching from enumerated domains. The published grammar
-  expresses all four cases the generated one cannot, so the recommended setup is *less* expressive
-  than the cheap one. None of this is currently documented.
-- The experiment adds **no dependency**. It calls three providers over `fetch` because it has to
-  reach OpenAI, Google and Groq, and a single-vendor SDK would not have covered them.
-
 ### Changed
 
-- **Repositioned around the agent case.** README now leads with the language as a search
-  interface an agent is *handed* rather than taught — the MCP tool definition first, OpenAPI
-  second — and §*Exposing search to an agent* moved ahead of the OpenAPI and generator sections
-  to match. No claim about the language changed; what changed is which use case the document
-  opens with. The `package.json` description and keywords, and the repository's own description,
-  follow.
-- **The schema's root `description`** no longer describes the artifact as something you `$ref`
-  from OpenAPI first. It now says what the schema is for a reader who arrives at it as a tool
-  argument — which is the reader it most often has, since the description is the first thing a
-  model reads in an inlined `inputSchema`. Non-normative prose; no validator behaviour changes.
+- **The capability document's `profiles` reports coverage rather than the request.** It echoed
+  whatever `--profiles` was given; it now lists only the profiles the final operator set covers in
+  full, because [SPEC.md §2.1](./SPEC.md#21-profiles) makes a partial profile one an
+  implementation may not advertise. `--drop-operators '$contains'` therefore costs the `strings`
+  claim, and the per-field `operators` lists carry what is on offer instead — with a warning on
+  stderr naming the operator responsible. Declining a `core` operator drops `core` too, and warns
+  that the result is not a conforming implementation. Nothing changes for a selection that is
+  whole profiles, which is every invocation before this release.
+- **Positioned as one JSON-Schema-described query language with two integration points**, rather
+  than as an agent interface. An earlier revision in this same unreleased window led with the MCP
+  tool definition and moved §*Exposing search to an agent* ahead of the OpenAPI and generator
+  sections; that ordering is reverted and the "search interface for agents" framing is gone from
+  the README, the `package.json` description and the repository description. The agent use case
+  keeps its section and its runnable server — it is one of the two things the schema is for, not
+  the thing the document opens with.
+- **The schema's root `description`** likewise leads with the shared-grammar framing again, and
+  mentions inlining as a tool's input schema second. Non-normative prose; no validator behaviour
+  changes.
 - **The error format is no longer mandated.** [SPEC.md §8](./SPEC.md#8-errors) required
   [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) Problem Details with media type
   `application/problem+json`. It now requires only that a rejected filter be answered with
@@ -83,6 +443,45 @@ No change to the grammar or to the semantics of evaluation. The only edit to
   and the `type` URIs, the `pointer` member and the recovery members (`queryableFields`,
   `accepted`) are unchanged as its encoding. This relaxes a requirement, so nothing that
   conformed before stops conforming.
+
+### Fixed
+
+- **`--max-depth` accepted a value that was not a number.** It was coerced with `Number()` and
+  never checked, so `--max-depth deep` became `NaN` and silently stopped the walk at the first
+  nested object. It and `--max-filter-depth` are both validated now.
+- **An operator whose dependency was dropped is dropped with it.** `$flags` carries
+  `dependentRequired: ["$regex"]` out of the grammar, so `--drop-operators '$regex'` would have
+  left `$flags` in `properties` with a rule naming a member `additionalProperties: false` forbids
+  — present in the schema and impossible to use. The closure is read off
+  `$defs/ConstraintObject`, so a dependency added later is handled by construction.
+- **Generated filter schemas were not a narrowing** ([#8](https://github.com/OpenPredicate/open-predicate/issues/8)).
+  `tools/generate-filter-schema.mjs` carried the published constraint object's
+  `dependentRequired` rule but not its `dependentSchemas` one, so `{"microchip": {"$unknownAs":
+  false}}` — a modifier with nothing to modify — passed a generated schema while
+  `open-predicate-schema.json` rejected it. A server following the documented path (generated
+  schema as the tool's `inputSchema`, published semantics behind it) then had to evaluate a filter
+  with no predicate in it; the SQL compiler in `experiments/filter-to-sql` emitted
+  `coalesce((), FALSE)` and the database answered with a syntax error. The generator now reads
+  both dependency keywords off `$defs/ConstraintObject` instead of restating either, so a rule
+  added there reaches generated schemas with the version that introduces it, and
+  `examples/pet.filter.json` is regenerated: 12 of its 18 constraint objects gain the rule — the
+  ones offering `$unknownAs`, which is every field that can be absent or null. The `$comment`
+  justifying the rule is deliberately not copied along with it: a validator never reads it, and
+  one copy per field is charged by the token to whoever inlines the schema in a tool definition.
+  No change to the grammar — this is the generator agreeing with it.
+- **The narrowing property is now tested as a property.** `tests/generator.test.mjs` asserted it
+  over a hand-written list of fifteen filters, which can only re-check the leaks someone already
+  thought of — the keyword above was dropped for as long as the list existed. It now samples
+  filters out of each generated schema's own vocabulary (`tests/fuzz.mjs`, seeded, deterministic)
+  and asserts that every one the generated schema accepts is valid OpenPredicate, over three generated
+  schemas; the run is checked for not being vacuous, in that it must accept a fraction of its
+  samples and must reach every operator the schema offers. A second test pins what the generator
+  does with each instance-constraining keyword of `$defs/ConstraintObject`, so adding one there
+  fails the suite until it is handled.
+- **`experiments/filter-to-sql` rejects a constraint object with no predicate in it** rather than
+  emitting an empty expression — `malformed-query`, at the pointer of the offending clause. Both
+  schemas already reject these, so this only matters for a compiler reached another way, but the
+  failure it replaces was a `500` from the database.
 - The prose in [README §Errors](./README.md#errors), [COMPARISON.md §4](./COMPARISON.md), the
   OpenAPI examples and `experiments/filter-to-sql` follows: they now describe Problem Details as
   the recommended shape rather than the required one, and name the failing *condition* where they
@@ -91,10 +490,10 @@ No change to the grammar or to the semantics of evaluation. The only edit to
 
 ## [0.4.0] — 2026-09-07
 
-**Breaking.** The `$id` is now `…/v0.4.0/query-language-schema.json`. This release resolves the
+**Breaking.** The `$id` is now `…/v0.4.0/open-predicate-schema.json`. This release resolves the
 three operator overlaps that an external review and this repository's own
 `experiments/filter-to-sql` flagged independently; the design and the evidence are in
-[`decisions/0001-array-quantifiers-and-unknown-handling.md`](./decisions/0001-array-quantifiers-and-unknown-handling.md).
+[`decisions/0001-array-quantifiers-and-unknown-handling.md`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0001-array-quantifiers-and-unknown-handling.md).
 
 The headline is that the language had **two** unrelated mechanisms for looking inside an array —
 `$elemMatch` and the `[*]` path segment — and one mechanism now does both jobs while naming its
@@ -187,35 +586,34 @@ quantifier. Operator count is unchanged at 34.
 
 ## [0.3.1] — 2026-09-04
 
-No change to the schema, the grammar or the semantics. `query-language-schema.json` is
+No change to the schema, the grammar or the semantics. `open-predicate-schema.json` is
 byte-identical to 0.3.0 and its `$id` still names `v0.3.0`, because the `$id` version tracks the
 grammar and the grammar did not move. Consumers pinning that `$id` have nothing to do.
 
 ### Removed
 
 - **Publishing.** The release workflow no longer ships to npmjs.com or GitHub Packages. Neither
-  registry ever received a copy, and while the name is a working title neither should: publishing
-  under a placeholder claims the name, and npm blocks a name from reuse permanently once it has
-  been published and unpublished. `.github/workflows/release.yml` now only verifies a release —
+  registry ever received a copy, and neither should before the name is final: publishing claims a
+  name, and npm blocks a name from reuse permanently once it has been published and unpublished. `.github/workflows/release.yml` now only verifies a release —
   the test suite, and the tag-against-`package.json` check — and uploads nothing. The
   `NPM_TOKEN` secret and `.github/scripts/version-published.sh` are deleted with it.
-  [RELEASING.md](./RELEASING.md#turning-publishing-back-on) keeps what the jobs needed, so they
+  [RELEASING.md](https://github.com/OpenPredicate/open-predicate/blob/main/RELEASING.md#turning-publishing-back-on) keeps what the jobs needed, so they
   can be restored from git history rather than rewritten.
 
 ### Changed
 
 - **README no longer offers an install that does not exist.** The Quickstart opened with
-  `npm install --save-dev json-query-language`, which the README's own *Status* table already
+  `npm install --save-dev open-predicate`, which the README's own *Status* table already
   contradicted two screens further down. It now vendors the file by `curl`, which is the only
   way to obtain the schema and always was.
-- **[RELEASING.md](./RELEASING.md) documents the process that exists** — a tag and a GitHub
+- **[RELEASING.md](https://github.com/OpenPredicate/open-predicate/blob/main/RELEASING.md) documents the process that exists** — a tag and a GitHub
   Release, carrying notes and a source snapshot and nothing else.
 
 ## [0.3.0] — 2026-09-04
 
 Guidance for adopters exposing a search endpoint to an LLM agent, the tooling that acts on it,
 and an honest statement of how finished this is. No grammar change: every filter valid under
-v0.2.0 remains valid, and the only edits to `query-language-schema.json` are two `description`
+v0.2.0 remains valid, and the only edits to `open-predicate-schema.json` are two `description`
 annotations and its version strings.
 
 ### Added
@@ -253,7 +651,7 @@ annotations and its version strings.
 - **`examples/pet.schema.json`** with its generated `pet.filter.json` and `pet.capabilities.json`
   committed beside it, and `npm run generate:example` to refresh them. A test fails if they drift.
 - **README §*Generating a per-resource filter schema*** — what the generator decides and why, and
-  the `x-jql` property annotations that override it.
+  the `x-open-predicate` property annotations that override it.
 
 ### Changed
 
@@ -266,12 +664,12 @@ annotations and its version strings.
   array membership, naming `$hasAny`/`$hasNone` as the element operators. `$contains` already
   warned about the same crossover; these two did not, and they are the operators a client
   carrying MongoDB habits reaches for first.
-- **`$id` is now `…/v0.3.0/query-language-schema.json`.** Consumers pin by `$id`, so the version
+- **`$id` is now `…/v0.3.0/open-predicate-schema.json`.** Consumers pin by `$id`, so the version
   in the path moves with the release. `SPEC.md`, the OpenAPI examples and the generated
   capability document were all still naming v0.2.0; they now agree.
-- **README §*Status* states that this is a work in progress, name included.** *JSON Query
-  Language* is a working title, and every identifier downstream of it — both package names, the
-  `$id`, the URLs in the integration examples — is a placeholder, several of which do not
+- **README §*Status* states that this is a work in progress, name included.** The name is not
+  final, and every identifier downstream of it — both package names, the `$id`, the URLs in the
+  integration examples — is a placeholder, several of which do not
   resolve. Getting them right is deliberately deferred until the name is settled, because a
   rename moves all of them at once. A notice at the top of the README says the same thing before
   a reader reaches an install command that will not work.
@@ -315,7 +713,7 @@ set. Filters written against v0.1.0 still parse apart from the `$isnull` rename.
 
 | v0.1.0 | v0.2.0 | Note |
 | --- | --- | --- |
-| `"id": "…/v0.1.0"` | `"$id": "…/v0.2.0/query-language-schema.json"` | Correct keyword, versioned path |
+| `"id": "…/v0.1.0"` | `"$id": "…/v0.2.0/open-predicate-schema.json"` | Correct keyword, versioned path |
 | `#/components/schemas/Query` | `#/$defs/Filter` | Or `$ref` the file itself |
 | `#/components/schemas/Condition` | *(removed)* | Folded into `#/$defs/Filter` |
 | `#/components/schemas/equalCondition`, `notEqualCondition`, `inArrayCondition`, `notInArrayCondition`, `likeCondition`, `notLikeCondition`, `rangeCondition`, `isNullCondition` | *(removed)* | Folded into `#/$defs/ConstraintObject` |
@@ -363,8 +761,12 @@ Initial research draft: `$and`, `$or`, `$not` over eight leaf condition types
 (`$eq`, `$ne`, `$in`, `$nin`, `$like`, `$nlike`, `$gt`/`$gte`/`$lt`/`$lte`/`$between`, `$isnull`),
 laid out as an OpenAPI `components.schemas` fragment.
 
-[0.4.0]: https://github.com/christosgkoros/json-query-language/compare/v0.3.1...v0.4.0
-[0.3.1]: https://github.com/christosgkoros/json-query-language/compare/v0.3.0...v0.3.1
-[0.3.0]: https://github.com/christosgkoros/json-query-language/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/christosgkoros/json-query-language/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/christosgkoros/json-query-language/releases/tag/v0.1.0
+[0.6.2]: https://github.com/OpenPredicate/open-predicate/compare/v0.6.1...v0.6.2
+[0.6.1]: https://github.com/OpenPredicate/open-predicate/compare/v0.6.0...v0.6.1
+[0.6.0]: https://github.com/OpenPredicate/open-predicate/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/OpenPredicate/open-predicate/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/OpenPredicate/open-predicate/compare/v0.3.1...v0.4.0
+[0.3.1]: https://github.com/OpenPredicate/open-predicate/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/OpenPredicate/open-predicate/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/OpenPredicate/open-predicate/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/OpenPredicate/open-predicate/releases/tag/v0.1.0

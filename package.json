@@ -1,19 +1,28 @@
 {
-  "name": "json-query-language",
-  "version": "0.4.0",
-  "description": "A search interface for agents: a JSON-encoded, SQL-flavoured predicate language described entirely by one JSON Schema, so it drops into an MCP tool's inputSchema or $refs from OpenAPI.",
+  "name": "@open-predicate/open-predicate",
+  "version": "0.6.2",
+  "description": "OpenPredicate — an open standard for JSON-encoded, SQL-flavoured predicates, described by a single JSON Schema: $ref it from OpenAPI, or inline it into an MCP tool's inputSchema.",
   "type": "module",
   "license": "MIT",
+  "engines": {
+    "node": ">=20.10.0"
+  },
   "author": "Christos Gkoros",
+  "contributors": [
+    "OpenPredicate (https://openpredicate.tech)"
+  ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/christosgkoros/json-query-language.git"
+    "url": "git+https://github.com/OpenPredicate/open-predicate.git"
   },
-  "homepage": "https://github.com/christosgkoros/json-query-language#readme",
+  "homepage": "https://github.com/OpenPredicate/open-predicate#readme",
   "bugs": {
-    "url": "https://github.com/christosgkoros/json-query-language/issues"
+    "url": "https://github.com/OpenPredicate/open-predicate/issues"
   },
   "keywords": [
+    "open-predicate",
+    "openpredicate",
+    "predicate",
     "json-schema",
     "openapi",
     "query-language",
@@ -25,31 +34,47 @@
     "llm-tools",
     "http-query-method"
   ],
-  "main": "query-language-schema.json",
+  "main": "open-predicate-schema.json",
+  "bin": {
+    "open-predicate-generate": "tools/generate-filter-schema.mjs"
+  },
   "exports": {
-    ".": "./query-language-schema.json",
-    "./query-language-schema.json": "./query-language-schema.json"
+    ".": "./open-predicate-schema.json",
+    "./open-predicate-schema.json": "./open-predicate-schema.json",
+    "./generate": "./tools/generate-filter-schema.mjs"
   },
   "files": [
-    "query-language-schema.json",
+    "open-predicate-schema.json",
+    "tools/",
     "SPEC.md",
     "README.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "COMPARISON.md",
+    "CONTRIBUTING.md",
+    "GOVERNANCE.md",
+    "CODE_OF_CONDUCT.md",
+    "SECURITY.md",
+    "SUPPORT.md"
   ],
   "scripts": {
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --test tests/*.test.mjs .claude/hooks/guard.test.mjs",
     "generate": "node tools/generate-filter-schema.mjs",
-    "generate:example": "node tools/generate-filter-schema.mjs examples/pet.schema.json --id https://api.example.com/schemas/pet.filter.json --out examples/pet.filter.json --capabilities examples/pet.capabilities.json",
+    "generate:example": "node tools/generate-filter-schema.mjs --config examples/pet.open-predicate.config.json",
     "example:mcp": "node examples/mcp-server/server.mjs",
     "example:mcp:demo": "node examples/mcp-server/demo.mjs",
     "test:experiment": "node --test experiments/filter-to-sql/compile.test.mjs",
     "experiment": "node experiments/filter-to-sql/run.mjs",
     "test:intent": "node --test experiments/intent-to-filter/gold.test.mjs",
     "intent": "node experiments/intent-to-filter/report.mjs",
-    "intent:run": "node experiments/intent-to-filter/runner.mjs"
+    "intent:run": "node experiments/intent-to-filter/runner.mjs",
+    "check": "npm test && npm run test:experiment"
   },
   "devDependencies": {
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
   }
 }

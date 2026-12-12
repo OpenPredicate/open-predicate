@@ -1,25 +1,10 @@
-# JSON Query Language
+<img src="./assets/logo.svg" alt="" width="76" />
 
-**A search interface for agents.** A JSON-encoded, SQL-flavoured predicate language, described completely by a single JSON Schema — small enough to hand to a model as a tool argument, precise enough that the model needs nothing else to use it.
+# OpenPredicate
 
-Put the schema in an MCP tool's `inputSchema` and the search tool is finished:
+A JSON-encoded, SQL-flavoured **predicate language**, described by a single JSON Schema — `$ref` it from an OpenAPI document, or inline it into an MCP tool's `inputSchema`.
 
-```jsonc
-{
-  "name": "search_pets",
-  "description": "Search the pet collection.",
-  "inputSchema": {
-    "type": "object",
-    "required": ["filter"],
-    "properties": {
-      "filter": { /* the query language, inlined: operators, paths, value domains */ },
-      "limit":  { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 }
-    }
-  }
-}
-```
-
-The agent is not taught the language. It reads that argument's schema the way it reads every other argument's schema, and writes a filter:
+Write the filter grammar once. Use it for every `POST /…/search` and `QUERY /…` operation in your API, and for every search tool you expose to an agent. Clients learn one language instead of one ad-hoc query syntax per endpoint — and so do models.
 
 ```json
 {
@@ -34,37 +19,27 @@ The agent is not taught the language. It reads that argument's schema the way it
 }
 ```
 
-No prompt teaching the syntax, no few-shot examples, no steering. The operators, what each one means, which paths are queryable and what values each path accepts are all in the schema, and the schema is in the tool definition. What the model still gets wrong comes back as a rejection pointing at the offending clause — enough to repair and retry in one round trip, instead of an empty result set it will report as "none found".
+One schema, two integration points, because JSON Schema is what both already speak: it is the interchange format of OpenAPI 3.1, and it is what an MCP `inputSchema` is.
 
-**A server you can run:** [`examples/mcp-server/`](./examples/mcp-server) — one tool, the language as its input schema, real queries against real records.
-
-```bash
-node examples/mcp-server/demo.mjs
-```
-
-The same schema `$ref`s from an OpenAPI document, so an API's search endpoints and the MCP tools wrapping them speak one language rather than two.
-
-- **Schema** — [`query-language-schema.json`](./query-language-schema.json) (JSON Schema draft 2020-12)
+- **Install** — `npm i @open-predicate/open-predicate` (Node >= 20.10) ([npmjs.com](https://www.npmjs.com/package/@open-predicate/open-predicate)). The package *is* the schema: `require()` it, or `import schema from '@open-predicate/open-predicate' with { type: 'json' }` — ESM needs that import attribute, and a bare `import` throws without it.
+- **Schema** — [`open-predicate-schema.json`](./open-predicate-schema.json) (JSON Schema draft 2020-12)
 - **Semantics** — [`SPEC.md`](./SPEC.md) — nulls, paths, coercion, errors, limits
-- **MCP server** — [`examples/mcp-server/`](./examples/mcp-server) — a search tool with the language as its `inputSchema`, runnable
-- **OpenAPI documents** — [`examples/`](./examples) — working 3.1 (`POST /…/search`) and 3.2 (`QUERY`) integrations
-- **Generator** — [`tools/generate-filter-schema.mjs`](./tools/generate-filter-schema.mjs) — turns a resource's JSON Schema into a per-field filter schema
+- **MCP server** — [`examples/mcp-server/`](https://github.com/OpenPredicate/open-predicate/tree/main/examples/mcp-server) — a search tool with the language as its `inputSchema`, runnable
+- **OpenAPI documents** — [`examples/`](https://github.com/OpenPredicate/open-predicate/tree/main/examples) — working 3.1 (`POST /…/search`) and 3.2 (`QUERY`) integrations
+- **Generator** — [`tools/generate-filter-schema.mjs`](./tools/generate-filter-schema.mjs) — turns a resource's JSON Schema, plus the slice of the language you can serve, into a per-field filter schema
 - **Compared with GraphQL** — [`COMPARISON.md`](./COMPARISON.md) — what this overlaps with, what it does not, and what a JSON-Schema-native alternative would still need
-- **Version** — `0.4.0`, and the schema's `$id` names `v0.4.0`. This release is **breaking**: it replaces two array mechanisms with one quantifier family and adds `$unknownAs`. See [`CHANGELOG.md`](./CHANGELOG.md) for the migration, and [`decisions/0001`](./decisions/0001-array-quantifiers-and-unknown-handling.md) for why.
+- **Stewardship** — the [OpenPredicate](https://openpredicate.tech) organisation — see [About OpenPredicate](#about-openpredicate)
+- **Version** — `0.6.2`. The schema's `$id` still names `v0.4.0`: the `$id` tracks the grammar, and neither 0.5.0 nor 0.6.0 touched it. See [`CHANGELOG.md`](./CHANGELOG.md) for this release, and [`decisions/0001`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0001-array-quantifiers-and-unknown-handling.md) for the v0.4.0 migration.
 
-> **Work in progress — including the name.** This is a design published for review, not a distribution you can depend on yet. The artifact's own name is a working title, and every identifier that follows from it — the package names, the schema `$id`, the URLs in the integration examples — is a placeholder. Several do not currently resolve, and getting them right is deliberately not a goal until the name is settled. The grammar and its semantics are the part worth reviewing. See [Status](#status) before you try to install or `$ref` anything.
+> **Pre-1.0, and installable.** The name is settled — *OpenPredicate*, stewarded by the [OpenPredicate](https://openpredicate.tech) organisation, with the repository, both package names, the schema `$id` and the problem-type URIs all derived from it — the package is on npm as [`@open-predicate/open-predicate`](https://www.npmjs.com/package/@open-predicate/open-predicate), and the schema is **served at its `$id`** — so `$ref` it by URL, or from a packaged copy, whichever suits. One thing is still provisional: the grammar may still break before 1.0, with each break recorded in [`CHANGELOG.md`](./CHANGELOG.md). See [Status](#status) for what is reachable today.
 
 ---
 
 ## Why
 
-An agent that searches your data is only as good as the questions it can ask. Give it `list_pets(status, species)` and it can ask three questions; give it a full-text `q` string and it can ask one, badly. Give it a predicate language and it can ask what the user actually asked — provided it knows the language.
+Search endpoints attract bespoke query syntaxes. Each one arrives as an opaque string parameter (`?q=status:open AND born>2020`) that no schema can validate, no generator can type, and no client can build safely. Structuring the query as JSON changes that: it can be described by a JSON Schema, and a JSON Schema is the interchange format both of today's API description layers already speak. From OpenAPI it validates in CI, appears in generated docs, and produces real types in generated clients. As an MCP tool's `inputSchema` it becomes the contract an agent writes filters against, with the operator `description`s carried along as the instructions.
 
-That proviso is the whole problem, and JSON Schema solves it. A bespoke query string (`?q=status:open AND born>2020`) has to be taught: the tool description explains the syntax, the prompt carries examples, and the model assembles a string nothing can validate until it reaches your parser. A JSON-encoded predicate described by a schema is *already* in the tool definition — the operators, their semantics, the queryable paths, the accepted values, all as `description`s the model reads along with the argument. Nothing about the query language lives in your prompt, so nothing about it drifts when you change your prompt.
-
-The same property pays off away from agents. From OpenAPI the schema validates in CI, appears in generated docs, and produces real types in generated clients; one grammar covers every `POST /…/search` and `QUERY /…` in the API. Both audiences are served by the same file because both speak JSON Schema.
-
-Confining it to the *predicate* — no projection, ordering or pagination — is what makes it reusable. Those parts differ per API; the filter does not.
+Confining the schema to the *predicate* — no projection, ordering or pagination — is what makes it reusable. Those parts differ per API; the filter does not.
 
 ## The two rules worth learning first
 
@@ -79,7 +54,7 @@ is `department = 'sales' AND age >= 18`. That holds for operators on one field t
 
 ## Operator reference
 
-Every operator below has a matching fixture in [`tests/fixtures/valid/`](./tests/fixtures/valid) — the table and the test suite are the same list. Full semantics in [SPEC.md §5](./SPEC.md#5-operator-semantics).
+Every operator below has a matching fixture in [`tests/fixtures/valid/`](https://github.com/OpenPredicate/open-predicate/tree/main/tests/fixtures/valid) — the table and the test suite are the same list. Full semantics in [SPEC.md §5](./SPEC.md#5-operator-semantics).
 
 ### Logical — profile `core`
 
@@ -188,9 +163,220 @@ A member name is a path into the record:
 
 A path addresses one position. To say something about an array's elements, quantify with `$some` or `$every` — and note that the nesting carries the scope: one `$some` with two conditions needs a *single* element to satisfy both, while two `$some` clauses may be satisfied by different elements. [SPEC.md §5.9](./SPEC.md#59-quantifier-scope).
 
+## Using it from OpenAPI
+
+One of the two integration paths this repo exists for; [Exposing search to an agent](#exposing-search-to-an-agent) covers the other. Complete, CI-linted documents live in [`examples/`](https://github.com/OpenPredicate/open-predicate/tree/main/examples).
+
+### OpenAPI 3.1 — `POST /…/search`
+
+The 3.1 Path Item Object has a **fixed** set of method fields (`get`, `put`, `post`, `delete`, `options`, `head`, `patch`, `trace`). `QUERY` is not among them, so on 3.1 a search with a body is a `POST` to a sub-resource:
+
+```yaml
+paths:
+  /pets/search:
+    post:
+      operationId: searchPets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PetSearchRequest'
+      responses:
+        '200': { $ref: '#/components/responses/PetPage' }
+        '400': { $ref: '#/components/responses/InvalidQuery' }
+
+components:
+  schemas:
+    Filter:
+      $ref: 'https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json'
+    PetSearchRequest:
+      type: object
+      required: [filter]
+      properties:
+        filter: { $ref: '#/components/schemas/Filter' }
+```
+
+→ [`examples/openapi-3.1-post-search.yaml`](https://github.com/OpenPredicate/open-predicate/blob/main/examples/openapi-3.1-post-search.yaml)
+
+### OpenAPI 3.2 — the `QUERY` method
+
+3.2 gives `QUERY` its own field on the Path Item, `query`, beside `get` and `post`. (Its `additionalOperations` is for methods with no field of their own, and must not carry `QUERY`.)
+
+```yaml
+paths:
+  /pets:
+    query:
+      operationId: queryPets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PetSearchRequest' }
+      responses:
+        '200':
+          description: Matching pets
+          headers:
+            Content-Location:
+              schema: { type: string, format: uri-reference }
+```
+
+→ [`examples/openapi-3.2-query-method.yaml`](https://github.com/OpenPredicate/open-predicate/blob/main/examples/openapi-3.2-query-method.yaml)
+
+`QUERY` ([RFC 10008](https://www.rfc-editor.org/rfc/rfc10008)) is **safe and idempotent** and carries a request body — it says "this is a read" in a way `POST` cannot, so intermediaries may cache it and clients may retry it. Return `Content-Location` when the same representation is also reachable by `GET`.
+
+It became a standards-track RFC in June 2026, so the method itself is settled — but deployed support in intermediaries, client libraries and gateways trails a fresh RFC by some margin. Ship `POST /search` alongside it and let clients pick.
+
+### Referencing by URL or by copy
+
+Both work, and they trade off differently:
+
+| | Absolute `$id` URL | Bundled copy |
+| --- | --- | --- |
+| `$ref` | `https://…/v0.4.0/open-predicate-schema.json` | `./schemas/open-predicate-schema.json` |
+| Where the copy comes from | resolved at use | `npm i @open-predicate/open-predicate`, or `curl` from raw GitHub |
+| Upgrades | change one URL | re-vendor the file |
+| Tooling | needs a resolver that fetches remote refs | works everywhere |
+| MCP `inputSchema` | no — nothing on that path resolves remote refs | yes, and it is the only option |
+| Field restriction | not possible | see below |
+
+If you bundle, keep the `$id` intact. Consumers can then tell which version they are looking at — and if you nest the schema inside a larger one, as an MCP `inputSchema` does, its self-references have a base to resolve against. See [Exposing search to an agent](#exposing-search-to-an-agent), step 1.
+
+The MCP row is not a preference. A server ships `inputSchema` inline in its `tools/list` response, so an absolute-URL `$ref` reaches the model as an opaque string and no grammar — see [Exposing search to an agent](#exposing-search-to-an-agent).
+
+### Restricting the queryable field set
+
+The default grammar accepts any field name, because the set of queryable paths belongs to your resource, not to the language. Servers MUST reject unknown fields at runtime ([SPEC.md §3.5](./SPEC.md#35-which-paths-are-queryable)) — but you can also have it enforced by schema validation.
+
+Bundle the schema and replace **one** definition, `$defs/FieldPath`:
+
+```json
+{
+  "$id": "https://api.example.com/schemas/pet-filter.json",
+  "$ref": "#/$defs/Filter",
+  "$defs": {
+    "FieldPath": { "type": "string", "enum": ["id", "name", "status", "born"] },
+    "…": "everything else copied verbatim from open-predicate-schema.json"
+  }
+}
+```
+
+The narrowing applies at **every nesting level** — inside `$and`, inside `$not`, inside `$some` and `$every`, and to `$field` references — because `Filter` reaches field names through `propertyNames → $ref '#/$defs/FieldPath'`. There is one override point, and this is it. (`tests/validate.test.mjs` exercises exactly this.)
+
+Narrowing `FieldPath` restricts *which* fields may be named. It cannot restrict what may be said about them — every path still shares one `Constraint`. To get per-field operators and operand domains as well, generate the schema instead; see [Generating a per-resource filter schema](#generating-a-per-resource-filter-schema).
+
+> An earlier design used draft 2020-12 `$dynamicRef`/`$dynamicAnchor` so the override could be applied *without* copying the file. It was dropped: ajv 8.20 does not resolve it correctly even for the canonical recursive case, and OpenAPI tooling support is worse. A plain `$ref` works in every validator.
+
+## Conformance profiles
+
+Not every backend can implement every operator, and silently ignoring a clause you cannot execute widens the result set — the worst possible failure for a filter. So operators are grouped into profiles, published in the schema under `x-profiles`:
+
+`core` · `strings` · `regex` · `ranges` · `types` · `collections` · `refs` · `text`
+
+Implement `core` in full; take the rest whole or not at all. Reject unsupported operators with an `unsupported-operator` error, and publish what you accept through a capability document. [SPEC.md §2](./SPEC.md#2-conformance).
+
+## Errors
+
+A rejected filter is a `400` that says *which* of five things went wrong — `malformed-query` · `unknown-field` · `unsupported-operator` · `invalid-operand` · `query-too-complex` — and, ideally, where. The envelope is your API's business; if you have no error format already, [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) Problem Details with a `pointer` at the offending clause is the recommended default:
+
+```json
+{
+  "type": "https://openpredicate.tech/problems/unsupported-operator",
+  "title": "Unsupported operator",
+  "status": 400,
+  "detail": "$regex is not in this endpoint's advertised profiles (core, strings).",
+  "pointer": "/filter/$and/1/name/$regex"
+}
+```
+
+What matters is that the condition is distinguishable and the client can recover from it — an `unknown-field` error carrying the endpoint's queryable paths saves a round trip of guessing. [SPEC.md §8](./SPEC.md#8-errors).
+
+## Generating a per-resource filter schema
+
+The published grammar shares one `Constraint` definition across every field, which is what makes it reusable — and what stops it carrying per-field domains. It can tell you `{"status": "Available"}` is well-formed. It cannot tell you `"Available"` is not one of the three values `status` takes, so the filter is accepted and matches nothing.
+
+If you already have a JSON Schema for the resource, that information is sitting right there. [`tools/generate-filter-schema.mjs`](./tools/generate-filter-schema.mjs) reads it and emits a filter schema in which every queryable path has its own constraint subschema, carrying only the operators that apply to it and only the operands it can take.
+
+```bash
+node tools/generate-filter-schema.mjs examples/pet.schema.json \
+  --id https://api.example.com/schemas/pet.filter.json \
+  --profiles core,strings,ranges,collections \
+  --capabilities pet.capabilities.json \
+  --out pet.filter.json
+```
+
+Given [`examples/pet.schema.json`](https://github.com/OpenPredicate/open-predicate/blob/main/examples/pet.schema.json), the generated [`pet.filter.json`](https://github.com/OpenPredicate/open-predicate/blob/main/examples/pet.filter.json) turns each of these from an empty result set into a `400`:
+
+| Filter | Rejected because |
+| --- | --- |
+| `{"status": "Available"}` | `status` is a closed domain of `available`, `pending`, `sold` |
+| `{"tags": {"$in": ["urgent"]}}` | `tags` is an array; its element operators are `$some`, `$every` and `$hasAll` |
+| `{"born": {"$gte": 2020}}` | `born` is a `date`-formatted string |
+| `{"name": {"$gt": "M"}}` | ordering is offered on numbers and on date/time formats, not on free text |
+| `{"species": {"$like": "ca%"}}` | pattern matching is not offered on an enumerated domain |
+| `{"birthDate": "2020-01-01"}` | not a property of the resource |
+
+It also writes the [SPEC.md §2.2](./SPEC.md#22-capability-discovery) capability document from the same source, so the schema and the published domains cannot drift apart.
+
+That file is also what [`examples/mcp-server`](https://github.com/OpenPredicate/open-predicate/tree/main/examples/mcp-server) hands a model: a resource schema in, a tool definition out, with nothing written by hand in between.
+
+What it decides, and why:
+
+- **Operators follow the type.** Ordering and ranges go to numbers and to `date`/`date-time`/`time` strings; pattern matching goes to free text but not to enums or opaque formats like `uuid`; `$some`/`$every` go to arrays and recurse into arrays of objects, with `$hasAll` added for arrays of scalars. `$exists` is omitted where the property is required all the way up, `$isNull` where the type does not admit null, and `$unknownAs` where the field can be neither absent nor null — all three would be constants.
+- **Operands follow the value domain.** `$eq`, `$in` and friends carry the field's `enum`, `pattern` and bounds. The ordering operators deliberately do not: `{"$gt": 0}` against a field whose `minimum` is 1 is a sensible predicate.
+- **Prose comes from the grammar**, not from the generator, so operator descriptions stay in one place. `--descriptions brief` (the default) keeps them for the operators people get wrong and drops them for `$eq` and `$gt`, which matters when the output goes into an MCP tool definition.
+- **Narrowing only.** Every filter the generated schema accepts is also valid against the published grammar, so a server implementing the published semantics evaluates it unchanged. The rule that makes this hold: the constraint object's own keywords are copied from the grammar, and only its *operator set* and *operand schemas* are narrowed. `tests/generator.test.mjs` asserts the property by sampling filters out of each generated schema's vocabulary — a list of examples can only re-check the leaks someone already thought of.
+
+### Selecting what you support
+
+Everything above narrows the *value* side of a filter. The other half is the *feature* side: which operators, and which parts of the grammar, your backend can actually honour. Whatever you decline here the generated schema refuses, so a client finds out from validation rather than from a runtime error — or worse, from an empty result set.
+
+Profiles are the coarse unit, and three shapes do not fit inside one:
+
+| Your situation | Say |
+| --- | --- |
+| `LIKE` but no `POSITION`, so `$like` works and `$contains` does not | `--drop-operators '$contains'` |
+| A key-value store with no notion of key absence, so `$exists` is unimplementable | `--drop-operators '$exists'` |
+| A flat conjunctive index: one AND level and no shorthand | `--max-filter-depth 2 --no-shorthand` |
+| A single-clause lookup: no logical operators at all | `--max-filter-depth 1` |
+
+`--operators` takes the other direction — exactly these, intersected with `--profiles` — and `--limits` replaces SPEC §7's defaults with your real bounds in the capability document.
+
+The combinations get long, and they are not a thing to retype, so the same selection goes in a file you check in beside the resource schema and regenerate from:
+
+```json
+{
+  "resource": "pet.schema.json",
+  "id": "https://api.example.com/schemas/pet.filter.json",
+  "out": "pet.filter.json",
+  "capabilities": "pet.capabilities.json",
+  "profiles": ["core", "strings"],
+  "dropOperators": ["$contains", "$exists"],
+  "shorthand": false,
+  "limits": { "maxDepth": 4, "maxClauses": 40, "maxSetLength": 100 }
+}
+```
+
+```bash
+node tools/generate-filter-schema.mjs --config open-predicate.config.json   # paths resolve against the config file
+```
+
+One consequence worth knowing before you use it. [SPEC §2.1](./SPEC.md#21-profiles) says a profile other than `core` is implemented in full or not at all, so a profile you have narrowed is no longer one you can advertise: it drops out of the capability document's `profiles`, the per-field `operators` lists carry what you do offer, and the generator says on stderr which operator cost you the claim. Declining a `core` operator costs conformance outright, and it says that too. The *schema* stays legal either way — it accepts strictly fewer filters than the published grammar, which is the only rule generation has.
+
+Opt a single property out, or override its operators, from the resource schema itself:
+
+```json
+{ "internalNotes": { "type": "string", "x-open-predicate": false } }
+{ "location":      { "type": "string", "x-open-predicate": { "operators": ["$eq", "$in"] } } }
+```
+
+`--include`, `--exclude`, `--max-depth` and `--pointer` do the rest. Run `--help` for the full list.
+
+The tool ships inside the package as a `bin` named `open-predicate-generate`, so from a registry it is `npx @open-predicate/open-predicate` rather than a path — the package name, not the bin name, because the package is scoped and `npx` resolves packages. From a clone it stays `node tools/generate-filter-schema.mjs`.
+
 ## Exposing search to an agent
 
-This is the case the language is shaped for, and there is a working server for it in [`examples/mcp-server/`](./examples/mcp-server) — one tool, real records, `node examples/mcp-server/demo.mjs` to watch it answer and reject.
+The other integration path, and a working server for it lives in [`examples/mcp-server/`](https://github.com/OpenPredicate/open-predicate/tree/main/examples/mcp-server) — one tool, real records, `node examples/mcp-server/demo.mjs` to watch it answer and reject.
 
 The integration is one property of one argument:
 
@@ -231,179 +417,6 @@ Two more, from building the example:
 
 The cost is size: for the pet resource the tool definition is about 42 KB, paid once per session against a tool the agent may call many times, each call otherwise a guess. `--descriptions brief` and `--include` trim it; dropping profiles you do not implement trims it more.
 
-## Generating a per-resource filter schema
-
-The published grammar shares one `Constraint` definition across every field, which is what makes it reusable — and what stops it carrying per-field domains. It can tell you `{"status": "Available"}` is well-formed. It cannot tell you `"Available"` is not one of the three values `status` takes, so the filter is accepted and matches nothing.
-
-If you already have a JSON Schema for the resource, that information is sitting right there. [`tools/generate-filter-schema.mjs`](./tools/generate-filter-schema.mjs) reads it and emits a filter schema in which every queryable path has its own constraint subschema, carrying only the operators that apply to it and only the operands it can take.
-
-```bash
-node tools/generate-filter-schema.mjs examples/pet.schema.json \
-  --id https://api.example.com/schemas/pet.filter.json \
-  --profiles core,strings,ranges,collections \
-  --capabilities pet.capabilities.json \
-  --out pet.filter.json
-```
-
-Given [`examples/pet.schema.json`](./examples/pet.schema.json), the generated [`pet.filter.json`](./examples/pet.filter.json) turns each of these from an empty result set into a `400`:
-
-| Filter | Rejected because |
-| --- | --- |
-| `{"status": "Available"}` | `status` is a closed domain of `available`, `pending`, `sold` |
-| `{"tags": {"$in": ["urgent"]}}` | `tags` is an array; its element operators are `$some`, `$every` and `$hasAll` |
-| `{"born": {"$gte": 2020}}` | `born` is a `date`-formatted string |
-| `{"name": {"$gt": "M"}}` | ordering is offered on numbers and on date/time formats, not on free text |
-| `{"species": {"$like": "ca%"}}` | pattern matching is not offered on an enumerated domain |
-| `{"birthDate": "2020-01-01"}` | not a property of the resource |
-
-It also writes the [SPEC.md §2.2](./SPEC.md#22-capability-discovery) capability document from the same source, so the schema and the published domains cannot drift apart.
-
-That file is what [`examples/mcp-server`](./examples/mcp-server) hands the model: a resource schema in, a tool definition out, with nothing written by hand in between.
-
-What it decides, and why:
-
-- **Operators follow the type.** Ordering and ranges go to numbers and to `date`/`date-time`/`time` strings; pattern matching goes to free text but not to enums or opaque formats like `uuid`; `$some`/`$every` go to arrays and recurse into arrays of objects, with `$hasAll` added for arrays of scalars. `$exists` is omitted where the property is required all the way up, `$isNull` where the type does not admit null, and `$unknownAs` where the field can be neither absent nor null — all three would be constants.
-- **Operands follow the value domain.** `$eq`, `$in` and friends carry the field's `enum`, `pattern` and bounds. The ordering operators deliberately do not: `{"$gt": 0}` against a field whose `minimum` is 1 is a sensible predicate.
-- **Prose comes from the grammar**, not from the generator, so operator descriptions stay in one place. `--descriptions brief` (the default) keeps them for the operators people get wrong and drops them for `$eq` and `$gt`, which matters when the output goes into an MCP tool definition.
-- **Narrowing only.** Every filter the generated schema accepts is also valid against the published grammar, so a server implementing the published semantics evaluates it unchanged. `tests/generator.test.mjs` asserts this.
-
-Opt a property out, or override its operators, from the resource schema itself:
-
-```json
-{ "internalNotes": { "type": "string", "x-jql": false } }
-{ "location":      { "type": "string", "x-jql": { "operators": ["$eq", "$in"] } } }
-```
-
-`--include`, `--exclude`, `--max-depth` and `--pointer` do the rest. Run `--help` for the full list.
-
-## Using it from OpenAPI
-
-The second integration path, and the one that makes the first cheap: describe the endpoint once and the MCP tool wrapping it inherits the same grammar. Complete, CI-linted documents live in [`examples/`](./examples).
-
-### OpenAPI 3.1 — `POST /…/search`
-
-The 3.1 Path Item Object has a **fixed** set of method fields (`get`, `put`, `post`, `delete`, `options`, `head`, `patch`, `trace`). `QUERY` is not among them, so on 3.1 a search with a body is a `POST` to a sub-resource:
-
-```yaml
-paths:
-  /pets/search:
-    post:
-      operationId: searchPets
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PetSearchRequest'
-      responses:
-        '200': { $ref: '#/components/responses/PetPage' }
-        '400': { $ref: '#/components/responses/InvalidQuery' }
-
-components:
-  schemas:
-    Filter:
-      $ref: 'https://christosgkoros.com/json/query-language/v0.4.0/query-language-schema.json'
-    PetSearchRequest:
-      type: object
-      required: [filter]
-      properties:
-        filter: { $ref: '#/components/schemas/Filter' }
-```
-
-→ [`examples/openapi-3.1-post-search.yaml`](./examples/openapi-3.1-post-search.yaml)
-
-### OpenAPI 3.2 — the `QUERY` method
-
-3.2 added `additionalOperations`, which is how methods outside the fixed set are described:
-
-```yaml
-paths:
-  /pets:
-    additionalOperations:
-      QUERY:
-        operationId: queryPets
-        requestBody:
-          required: true
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PetSearchRequest' }
-        responses:
-          '200':
-            description: Matching pets
-            headers:
-              Content-Location:
-                schema: { type: string, format: uri-reference }
-```
-
-→ [`examples/openapi-3.2-query-method.yaml`](./examples/openapi-3.2-query-method.yaml)
-
-`QUERY` ([RFC 10008](https://www.rfc-editor.org/rfc/rfc10008)) is **safe and idempotent** and carries a request body — it says "this is a read" in a way `POST` cannot, so intermediaries may cache it and clients may retry it. Return `Content-Location` when the same representation is also reachable by `GET`.
-
-It became a standards-track RFC in June 2026, so the method itself is settled — but deployed support in intermediaries, client libraries and gateways trails a fresh RFC by some margin. Ship `POST /search` alongside it and let clients pick.
-
-### Referencing by URL or by copy
-
-Both work, and they trade off differently:
-
-| | Absolute `$id` URL | Bundled copy |
-| --- | --- | --- |
-| `$ref` | `https://…/v0.4.0/query-language-schema.json` | `./schemas/query-language-schema.json` |
-| Upgrades | change one URL | re-vendor the file |
-| Tooling | needs a resolver that fetches remote refs | works everywhere |
-| MCP `inputSchema` | no — nothing on that path resolves remote refs | yes, and it is the only option |
-| Field restriction | not possible | see below |
-
-If you bundle, keep the `$id` intact. Consumers can then tell which version they are looking at — and if you nest the schema inside a larger one, as an MCP `inputSchema` does, its self-references have a base to resolve against. See [Exposing search to an agent](#exposing-search-to-an-agent), step 1.
-
-The MCP row is not a preference. A server ships `inputSchema` inline in its `tools/list` response, so an absolute-URL `$ref` reaches the model as an opaque string and no grammar — see [Exposing search to an agent](#exposing-search-to-an-agent).
-
-### Restricting the queryable field set
-
-The default grammar accepts any field name, because the set of queryable paths belongs to your resource, not to the language. Servers MUST reject unknown fields at runtime ([SPEC.md §3.5](./SPEC.md#35-which-paths-are-queryable)) — but you can also have it enforced by schema validation.
-
-Bundle the schema and replace **one** definition, `$defs/FieldPath`:
-
-```json
-{
-  "$id": "https://api.example.com/schemas/pet-filter.json",
-  "$ref": "#/$defs/Filter",
-  "$defs": {
-    "FieldPath": { "type": "string", "enum": ["id", "name", "status", "born"] },
-    "…": "everything else copied verbatim from query-language-schema.json"
-  }
-}
-```
-
-The narrowing applies at **every nesting level** — inside `$and`, inside `$not`, inside `$some` and `$every`, and to `$field` references — because `Filter` reaches field names through `propertyNames → $ref '#/$defs/FieldPath'`. There is one override point, and this is it. (`tests/validate.test.mjs` exercises exactly this.)
-
-Narrowing `FieldPath` restricts *which* fields may be named. It cannot restrict what may be said about them — every path still shares one `Constraint`. To get per-field operators and operand domains as well, generate the schema instead; see [Generating a per-resource filter schema](#generating-a-per-resource-filter-schema).
-
-> An earlier design used draft 2020-12 `$dynamicRef`/`$dynamicAnchor` so the override could be applied *without* copying the file. It was dropped: ajv 8.20 does not resolve it correctly even for the canonical recursive case, and OpenAPI tooling support is worse. A plain `$ref` works in every validator.
-
-## Conformance profiles
-
-Not every backend can implement every operator, and silently ignoring a clause you cannot execute widens the result set — the worst possible failure for a filter. So operators are grouped into profiles, published in the schema under `x-profiles`:
-
-`core` · `strings` · `regex` · `ranges` · `types` · `collections` · `refs` · `text`
-
-Implement `core` in full; take the rest whole or not at all. Reject unsupported operators with an `unsupported-operator` error, and publish what you accept through a capability document. [SPEC.md §2](./SPEC.md#2-conformance).
-
-## Errors
-
-A rejected filter is a `400` that says *which* of five things went wrong — `malformed-query` · `unknown-field` · `unsupported-operator` · `invalid-operand` · `query-too-complex` — and, ideally, where. The envelope is your API's business; if you have no error format already, [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) Problem Details with a `pointer` at the offending clause is the recommended default:
-
-```json
-{
-  "type": "https://christosgkoros.com/json/query-language/problems/unsupported-operator",
-  "title": "Unsupported operator",
-  "status": 400,
-  "detail": "$regex is not in this endpoint's advertised profiles (core, strings).",
-  "pointer": "/filter/$and/1/name/$regex"
-}
-```
-
-What matters is that the condition is distinguishable and the client can recover from it — an `unknown-field` error carrying the endpoint's queryable paths saves a round trip of guessing. [SPEC.md §8](./SPEC.md#8-errors).
-
 ## Safety
 
 A filter is user input that becomes a query plan. [SPEC.md §7](./SPEC.md#7-safety-limits) sets recommended bounds on nesting depth, clause count, set length and body size, and requires rejection rather than truncation when they are exceeded.
@@ -414,49 +427,85 @@ A filter is user input that becomes a query plan. [SPEC.md §7](./SPEC.md#7-safe
 ## Repository layout
 
 ```
-query-language-schema.json     the schema — the only file you need to consume
+open-predicate-schema.json     the schema — the only file you need to consume
 SPEC.md                        normative semantics
-RELEASING.md                   how a release is cut (no artifacts are published)
+CONTRIBUTING.md                how to object, implement, or claim conformance
+GOVERNANCE.md                  how decisions get made, who makes them, and the IPR posture
+RELEASING.md                   how a release is cut, and how trusted publishing is set up
 COMPARISON.md                  how this relates to GraphQL, OData and JSON:API
-tools/generate-filter-schema.mjs   resource schema -> per-field filter schema + capabilities
+decisions/                     one numbered record per significant design decision
+tools/generate-filter-schema.mjs   resource schema + capability selection -> filter schema + capabilities
 examples/mcp-server/           a runnable MCP server; the language as a tool's inputSchema
 examples/                      working OpenAPI 3.1 and 3.2 documents
-examples/pet.schema.json       the generator's input, and its committed output beside it
+examples/pet.schema.json       the generator's input, its config, and its committed output beside them
 tests/validate.test.mjs        meta-validation + fixture runner
 tests/generator.test.mjs       the generator: narrowing, soundness, recursion
 tests/fixtures/valid/          one per operator; also the docs' example set
 tests/fixtures/invalid/        every defect this version fixes, pinned
 experiments/filter-to-sql/     an exercise: compile a filter to SQL, then judge the design by it
-experiments/intent-to-filter/  an exercise: put the same question to five interfaces, count what a model gets right
+experiments/intent-to-filter/  an exercise: put the same question to six interfaces, count what a model gets right
+.github/ISSUE_TEMPLATE/        design objection, spec ambiguity, implementation report
 .github/workflows/ci.yml       tests on Node 20/22/24 + OpenAPI lint
-.github/workflows/release.yml  verifies a GitHub Release; publishes nothing
+.github/workflows/release.yml  publishes to npmjs over OIDC when a GitHub Release is published
 ```
 
 `npm test` meta-validates the schema under ajv's strict mode, checks that `x-profiles` covers exactly the operators the grammar defines, validates every inline example against its own subschema, and runs all fixtures — invalid ones asserting *which* keyword rejected them, so a fixture cannot pass for the wrong reason. It also compiles the generated pet filter schema, asserts that everything it accepts the published grammar accepts too, and checks the committed `examples/pet.filter.json` against a fresh run so it cannot drift. `npm run generate:example` refreshes it.
 
 ## Status
 
-**Work in progress.** Pre-1.0 and pre-naming. This repository is published so the design can be read and argued with; it is not yet packaged for consumption, and the two should not be confused.
+**Work in progress.** Pre-1.0. The design is published so it can be read and argued with, and the package is installable — but the grammar may still break before 1.0, so pin an exact version if you depend on it.
 
-**The name is not settled.** *JSON Query Language* is a working title. If the artifact is renamed before 1.0 — which is likely — the repository URL, both package names and the schema `$id` all change together. Everything downstream of the name is therefore provisional by construction.
+**The name is settled.** *OpenPredicate* is the name; [`OpenPredicate/open-predicate`](https://github.com/OpenPredicate/open-predicate) is the home; `openpredicate.tech` is the namespace every identifier derives from — the repository, both package names, the schema `$id`, the problem-type URIs, the CLI name and the vendor keyword alike. [`CHANGELOG.md`](./CHANGELOG.md) lists them in one table.
 
-**Identifiers in this README are placeholders, and their accuracy is not a current goal.** Concretely, and so nobody has to discover it the hard way:
+**Naming and availability are both settled.** The identifiers below are final and reachable. One exception remains — GitHub Packages — and it is called out so nobody has to discover it the hard way:
 
 | What the README says | Reality today |
 | --- | --- |
-| `$id` / `$ref` — `https://christosgkoros.com/json/query-language/v0.4.0/query-language-schema.json` | Does not resolve. Used throughout [Using it from OpenAPI](#using-it-from-openapi) and in the capability document examples. |
-| The package names `json-query-language` and `@christosgkoros/json-query-language` | Not published, to npmjs or to GitHub Packages, and the release pipeline no longer tries to. Claiming a name under a working title would burn it. |
+| `$id` / `$ref` — `https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json` | **Served**, as `application/schema+json`, with `Access-Control-Allow-Origin: *` and immutable caching, byte-identical to the copy in this repository. `$ref` it directly, as [Using it from OpenAPI](#using-it-from-openapi) and the capability document examples do. |
+| [`@open-predicate/open-predicate`](https://www.npmjs.com/package/@open-predicate/open-predicate) on npmjs.com | **Published**, from `v0.6.0` on. Public, no credential needed to install. |
+| `@openpredicate/open-predicate` on GitHub Packages | **Published**, from `0.6.1` on — the first copy went up with that release. Installing from it needs an `.npmrc` and a token even though it is public, so npmjs.com is the easier path. |
 | The version line at the top, and the version inside the `$id` | May lag the latest tag. `CHANGELOG.md` is authoritative. |
+| `npx @open-predicate/open-predicate` | Works from `0.6.1`. **Broken in `0.6.0`**, where the `bin` exited 0 having printed nothing — the entry guard compared `process.argv[1]` against `import.meta.url`, and npm installs a `bin` as a *symlink*. Use the package name, not the bin name `open-predicate-generate`, which is not a package. |
 
-These will be fixed in one pass once the name is fixed, because fixing them before then means doing it twice. Until then the only fetchable copy of the schema is raw GitHub:
+**The `$id` resolves.** The schema is served from the URL that identifies it, so the workflow the OpenAPI sections describe is a description of today rather than an intended end state:
 
 ```bash
-curl -O https://raw.githubusercontent.com/christosgkoros/json-query-language/main/query-language-schema.json
+curl -sI https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json
+# content-type: application/schema+json; charset=utf-8
+# access-control-allow-origin: *
+# cache-control: public,max-age=31536000,immutable
 ```
 
-Vendor that file rather than referencing it remotely, and treat the resolvable-`$id` workflow the OpenAPI sections describe as the intended end state rather than a description of today.
+Those three headers are the ones that matter: the media type so validators recognise it, the CORS header so browser-based tooling can fetch it, and immutable caching because a versioned `$id` never changes (§9). `$ref` it by URL and you are done.
+
+A local copy is still the right choice for air-gapped builds, for pinning independently of DNS, or for the bundle-and-narrow workflow in [Restricting the queryable field set](#restricting-the-queryable-field-set). Either get it from the package:
+
+```bash
+npm i @open-predicate/open-predicate
+# -> node_modules/@open-predicate/open-predicate/open-predicate-schema.json
+```
+
+or with no package manager in the way — pinning a tag rather than `main`:
+
+```bash
+curl -O https://raw.githubusercontent.com/OpenPredicate/open-predicate/v0.6.2/open-predicate-schema.json
+```
+
+The served copy and the packaged copy are the same bytes: the site vendors the schema out of this repository at a tag, so a release moves both together. See [`RELEASING.md`](https://github.com/OpenPredicate/open-predicate/blob/main/RELEASING.md).
 
 **What is stable enough to review.** The grammar, the operator set and profile grouping, the null and three-valued semantics, and the error model. Those are what the schema, [`SPEC.md`](./SPEC.md) and the test suite pin down, and they are what feedback is most useful on. The grammar may still change before 1.0; each break is recorded in [`CHANGELOG.md`](./CHANGELOG.md) with a migration note.
+
+## About OpenPredicate
+
+OpenPredicate is stewarded by the [**OpenPredicate**](https://openpredicate.tech) organisation, at [github.com/OpenPredicate](https://github.com/OpenPredicate). Its purpose is to take this predicate grammar from a single-author design to an **open standard**, and to push for its adoption at the places APIs are already described: `$ref`-ed from OpenAPI documents, inlined as MCP tool `inputSchema`s, and carried as the body of the HTTP `QUERY` method.
+
+That goal sets the terms of the work. The grammar is specified normatively in [`SPEC.md`](./SPEC.md) rather than left to a reference implementation, so that independent implementations can agree; every breaking change is recorded with a migration note; and each significant design decision is argued in writing under [`decisions/`](https://github.com/OpenPredicate/open-predicate/tree/main/decisions) rather than settled by commit. Adoption arguments belong in the open too — [`COMPARISON.md`](./COMPARISON.md) is where the case against the nearest alternative is made and its gaps admitted.
+
+[`GOVERNANCE.md`](./GOVERNANCE.md) is where that process is written down: what each class of change costs, how a disputed design call is resolved — including that dissent is recorded in the decision record rather than discarded — what earns commit rights, and the project's royalty-free patent posture. It also states plainly that there is currently one maintainer, and treats that as the defect it is.
+
+The specification and this repository are [MIT](./LICENSE)-licensed, so the grammar can be implemented, vendored, extended and re-specified without permission, commercially or otherwise.
+
+**Disagreement is the most useful contribution at this stage**, and [`CONTRIBUTING.md`](./CONTRIBUTING.md) says how to make it: file a design objection, build an implementation (or help turn the fixtures into a real conformance suite), or claim conformance for a library you already maintain. Open-ended design talk belongs in [Discussions](https://github.com/OpenPredicate/open-predicate/discussions); a defect or an objection belongs in an [issue](https://github.com/OpenPredicate/open-predicate/issues/new/choose).
 
 ## License
 

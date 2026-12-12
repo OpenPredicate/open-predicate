@@ -1,6 +1,8 @@
-# JSON Query Language — Specification
+# OpenPredicate — Specification
 
-**Version 0.4.0** · Dialect: JSON Schema draft 2020-12 · Schema: [`query-language-schema.json`](./query-language-schema.json)
+**Version 0.4.0** · Dialect: JSON Schema draft 2020-12 · Schema: [`open-predicate-schema.json`](./open-predicate-schema.json)
+
+**OpenPredicate** is stewarded by the [OpenPredicate](https://openpredicate.tech) organisation, which publishes it as an open standard under [MIT](./LICENSE). All identifiers this document defines — schema `$id`s and problem-type URIs — are rooted at `https://openpredicate.tech/`.
 
 This document defines the semantics of the language. The schema defines only its *shape* — a validator can tell you that `{"age": {"$gt": 18}}` is well-formed, but not what it means when `age` is `null`, absent, or a string. Everything a server and a client must agree on beyond well-formedness is specified here.
 
@@ -41,6 +43,8 @@ Operators are grouped into profiles so that a server can implement a subset hone
 
 A conforming implementation MUST implement `core` in full. Every other profile is OPTIONAL, and MUST be implemented in full or not at all — partial profiles defeat the purpose of advertising them.
 
+An implementation that accepts only part of a profile is not prohibited from existing; it is prohibited from *advertising* that profile. It states what it accepts per path instead, through the `operators` member of §2.2, and omits the incomplete profile from `profiles`.
+
 An implementation MUST reject an operator it does not support with an `unsupported-operator` error (§8). It MUST NOT silently ignore the clause: dropping a predicate from a filter widens the result set, which is the most dangerous possible failure mode for an authorization-adjacent filter.
 
 ### 2.2 Capability discovery
@@ -49,7 +53,7 @@ An implementation SHOULD publish which profiles and fields it accepts. This spec
 
 ```json
 {
-  "queryLanguage": "https://christosgkoros.com/json/query-language/v0.4.0/query-language-schema.json",
+  "queryLanguage": "https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json",
   "profiles": ["core", "strings", "ranges"],
   "fields": {
     "status": {
@@ -72,17 +76,59 @@ An implementation SHOULD publish which profiles and fields it accepts. This spec
 }
 ```
 
+The top-level members:
+
+| Member | Required | Meaning |
+| --- | --- | --- |
+| `queryLanguage` | SHOULD | The `$id` of the grammar version this endpoint implements. |
+| `profiles` | yes | The profiles implemented **in full**, per §2.1. An endpoint that accepts only part of a profile MUST NOT list it here; the per-path `operators` are where the accepted subset is stated. A client MUST therefore read `operators` rather than deriving a path's operators from `profiles`. |
+| `fields` | yes | One member per queryable path, described below. |
+| `limits` | SHOULD | The bounds of §7 as this endpoint enforces them. Absent means the §7 defaults apply. |
+| `filterSchema` | — | The URL of a per-resource filter schema (§6) carrying the same operators and domains, where one is published. |
+
 Each member of `fields` describes one queryable path:
 
 | Member | Required | Meaning |
 | --- | --- | --- |
-| `operators` | yes | The operators accepted on this path. A subset of those implied by `profiles`. |
+| `operators` | yes | The operators accepted on this path. A subset of those implied by `profiles`, and the authoritative list where a profile is only partly implemented. |
 | `type` | SHOULD | The JSON type of the field's value, drawn from the `$type` vocabulary of §5.10. |
 | `format` | — | A format name constraining a `type: "string"` value: `date`, `date-time`, `uuid`, and so on. |
 | `values` | SHOULD, where the domain is closed | The complete set of accepted values. |
+| `itemValues` | SHOULD, where an array's element domain is closed | The complete set of accepted element values. |
+| `nullable` | — | Present and `true` where the field's value may be `null`, which is what makes `$isNull` and `$unknownAs` meaningful on it (§4.6). |
 | `description` | — | Prose stating what the field holds. |
 
 `operators` tells a client what it may write; `type`, `format` and `values` tell it *what to write*. The grammar cannot carry that second half: field names are constrained through `propertyNames`, but every path shares one `Constraint` definition, so per-field operand domains are not expressible in the schema (§6). A filter naming a real field with a value outside that field's domain is therefore well-formed, and matches nothing — the failure surfaces as an empty result set rather than an error (§8). The capability document is the only place the domain can be stated, which is why `values` is RECOMMENDED wherever the domain is closed.
+
+### 2.3 The filter document
+
+A filter arrives as JSON. Two properties of JSON itself decide what an implementation can safely
+promise about it, and both have to be settled before the filter is validated rather than after.
+
+**Duplicate member names MUST be rejected.** [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259) §4
+says names SHOULD be unique and leaves the outcome undefined when they are not: parsers variously
+keep the first, keep the last, or retain both. That is tolerable for a document and not for a
+predicate, because a filter is validated by one component and evaluated by another. Given
+
+```json
+{ "age": { "$gt": 18, "$gt": 65 } }
+```
+
+a validator that keeps the first member approves a filter an evaluator that keeps the last then
+executes, and no layer has malfunctioned. An implementation MUST reject an object containing a
+duplicate member name with `malformed-query` (§8), and MUST NOT resolve the duplication by
+preferring one occurrence.
+
+This cannot be expressed in the schema. JSON Schema constrains a parsed instance, and by then the
+duplication has already collapsed — so the requirement binds the parser, not the validator. An
+implementation whose JSON parser cannot report duplicates needs to detect them while reading the
+document, or replace the parser.
+
+**Validation precedes evaluation, and parsing precedes both.** The limits of §7 bound what an
+implementation will evaluate; they do not bound what it will parse, and a parser exhausted by
+nesting depth has already failed before any of them applies. An implementation MUST therefore bound
+the input independently of the grammar — by request body size at least, which §7 RECOMMENDS
+anyway — and reject anything it cannot parse within those bounds with `malformed-query`.
 
 ## 3. Data model and field paths
 
@@ -383,7 +429,7 @@ is TRUE only when a **single** item has both `qty > 2` and an `A` SKU.
 
 is TRUE when *some* item has `qty > 2` and *some* item has an `A` SKU — **possibly different items**, because each `$some` chooses its own element.
 
-Both readings are expressible and the nesting says which is meant. Versions before v0.4.0 offered a second mechanism for the second reading — a `[*]` wildcard path segment — which expressed nothing the two-clause form does not, could not be declined by a server through its profiles, and left the quantifier's scope to be inferred from a path shape. It was removed; see [`decisions/0001`](./decisions/0001-array-quantifiers-and-unknown-handling.md).
+Both readings are expressible and the nesting says which is meant. Versions before v0.4.0 offered a second mechanism for the second reading — a `[*]` wildcard path segment — which expressed nothing the two-clause form does not, could not be declined by a server through its profiles, and left the quantifier's scope to be inferred from a path shape. It was removed; see [`decisions/0001`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0001-array-quantifiers-and-unknown-handling.md).
 
 ### 5.10 Presence and type — `$exists`, `$isNull`, `$type`
 
@@ -443,6 +489,19 @@ For `$regex`, a linear-time engine (RE2, Rust `regex`, Go `regexp`) is strongly 
 
 Fields backed by unindexed storage are their own denial-of-service surface. An implementation SHOULD restrict expensive operators to indexed fields through its capability document rather than accepting them and timing out.
 
+**Operands are attacker-controlled and MUST NOT be interpolated into a backend query.** A filter
+compiles to a query, and every operand in it came from the caller. An implementation MUST pass
+operands to its backend as bound parameters, or otherwise through the backend's own escaping
+facility; it MUST NOT build a query by concatenating operand values into a statement. This is the
+one safety requirement that no limit in this section mitigates: a bound operand of any length is
+inert, and an interpolated one of any length is not.
+
+Field paths are the harder half, because an identifier usually cannot be bound as a parameter. A
+path is caller-supplied too, so an implementation MUST resolve each path against the field set it
+exposes (§3.5) and reject anything unrecognised with `unknown-field` (§8) — rather than escaping a
+path and passing it through. Refusing an unknown path is a whitelist; escaping one is a guess about
+the backend's quoting rules.
+
 `$some` and `$every` are the expensive operators on most backends: each one is a traversal of an array, and a nested quantifier is a traversal per element. They count toward the nesting-depth and clause limits like any other clause, and — unlike the `[*]` path segment they replaced — a server that cannot afford them can decline the whole `collections` profile (§2.1) instead of having to accept them as part of the path grammar. An implementation SHOULD publish a lower `maxDepth` for filters containing quantifiers if its storage makes them disproportionately costly.
 
 ## 8. Errors
@@ -457,7 +516,7 @@ A rejected filter MUST be answered with status `400 Bad Request`, and the respon
 | `invalid-operand` | The operator is supported but the operand is not usable: an uncompilable `$regex`, a malformed `$like` escape, a value outside the field's domain. |
 | `query-too-complex` | A limit from §7 was exceeded. |
 
-**The wire format is the API's own.** This specification mandates the conditions, not an envelope: an API that already has an error format SHOULD express them in it rather than carry a second format for one endpoint. Where there is no established format, [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) Problem Details with media type `application/problem+json` is RECOMMENDED, taking each condition as a `type` URI relative to `https://christosgkoros.com/json/query-language/problems/`. The examples below use it.
+**The wire format is the API's own.** This specification mandates the conditions, not an envelope: an API that already has an error format SHOULD express them in it rather than carry a second format for one endpoint. Where there is no established format, [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) Problem Details with media type `application/problem+json` is RECOMMENDED, taking each condition as a `type` URI relative to `https://openpredicate.tech/problems/`. The examples below use it.
 
 However it is encoded, the error SHOULD locate the offending clause with a **`pointer`**: an [RFC 6901](https://www.rfc-editor.org/rfc/rfc6901) JSON Pointer into the request body. Without it a client faced with a deeply nested filter has no way to know which clause to fix.
 
@@ -467,7 +526,7 @@ Content-Type: application/problem+json
 ```
 ```json
 {
-  "type": "https://christosgkoros.com/json/query-language/problems/unsupported-operator",
+  "type": "https://openpredicate.tech/problems/unsupported-operator",
   "title": "Unsupported operator",
   "status": 400,
   "detail": "$regex is not in this endpoint's advertised profiles (core, strings).",
@@ -485,7 +544,7 @@ These members restate part of the capability document (§2.2) deliberately: a cl
 
 ```json
 {
-  "type": "https://christosgkoros.com/json/query-language/problems/unknown-field",
+  "type": "https://openpredicate.tech/problems/unknown-field",
   "title": "Unknown field",
   "status": 400,
   "detail": "'birthDate' is not a queryable path on this collection.",
@@ -498,7 +557,7 @@ A server MUST report the first error it finds rather than partially evaluating, 
 
 ## 9. Versioning
 
-The schema's `$id` carries the version: `…/v0.4.0/query-language-schema.json`. Each release is published at its own URL and, once published, is immutable. Consumers pin by `$id`.
+The schema's `$id` carries the version: `https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json`. Each release is published at its own URL under that namespace and, once published, is immutable. Consumers pin by `$id`.
 
 - **Patch** — documentation and description text only.
 - **Minor** — new optional operators or profiles. A filter valid under `v0.N` stays valid under `v0.N+1`.

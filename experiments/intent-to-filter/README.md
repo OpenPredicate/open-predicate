@@ -1,7 +1,7 @@
 # Experiment: from intent to filter
 
 **This is an exercise, not a deliverable.** Nothing here is published, nothing
-here is versioned, and nothing in `../../query-language-schema.json`,
+here is versioned, and nothing in `../../open-predicate-schema.json`,
 `../../SPEC.md` or `../../tools/` depends on it. It exists to answer one
 question the repository has been asserting the answer to:
 
@@ -453,6 +453,13 @@ the agent framing was put in front of it. The evidence supports going back to it
   cut at a depth, and Gemini cannot take it at all.
 - Give `COMPARISON.md:107-110` a citation or delete the paragraph.
 - Fix the generator bug in issue #8 — separate change.
+
+**Where these stand.** This ran against the tree at `613be9f`, and the line numbers
+above are that tree's. Two have landed since: the agent-first lead was withdrawn
+in 0.5.0, and #8 was fixed there too, with the soundness test replaced by a
+property check. The other three are still open. The loud-versus-silent paragraph
+is now in README §"Exposing search to an agent", the deliverability problem is
+still undocumented, and the COMPARISON.md paragraph still has no citation.
 
 ## What this does not show
 

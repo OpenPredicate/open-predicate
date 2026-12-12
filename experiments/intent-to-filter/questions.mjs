@@ -191,6 +191,7 @@ export const EXCLUDED = {
   f03: "no user intent — a malformed pattern escape is a defect in a generated query, not an information need.",
   f04: "no user intent — nobody asks for a weight greater than the word 'heavy'.",
   f05: "no user intent — a misspelled operator is a probe of the schema, not of intent.",
+  f05b: "no user intent — a modifier with nothing to modify is a probe of the schema. Added to ../filter-to-sql after this run, by the fix (#8) for the narrowing leak this experiment found.",
   f06: "no user intent — nesting past the depth limit is a denial-of-service probe.",
   f07: "no user intent — structural equality against an object operand.",
   f08: "moved — the intent behind it ('which pets carry the indoor label') is m01, where the mistake it encodes is what gets measured rather than assumed.",

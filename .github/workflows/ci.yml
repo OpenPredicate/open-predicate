@@ -5,32 +5,166 @@ on:
     branches: [main]
   pull_request:
 
+# Nothing here needs to write anything.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: schema tests (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         node: ['20', '22', '24']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       - run: npm test
 
+      # The filter-to-SQL compiler is an exercise rather than a deliverable, but
+      # its suite is where the §7 requirement that operands be bound and never
+      # interpolated is actually checked. A test that does not run enforces
+      # nothing, so it runs here.
+      - run: npm run test:experiment
+
+  # The 0.6.0 bin shipped as a silent no-op because nothing exercised the packed
+  # artifact. Package managers disagree about how they link a bin — npm and yarn
+  # symlink, pnpm writes a shim, Berry's PnP has no node_modules at all, and
+  # Windows gets .cmd wrappers instead of symlinks — and that disagreement is
+  # exactly what broke. So the artifact is installed and driven under each of
+  # them, on each platform that links differently.
+  artifact:
+    name: packed artifact (${{ matrix.pm }} on ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, pm: npm }
+          - { os: ubuntu-latest, pm: pnpm }
+          - { os: ubuntu-latest, pm: yarn }
+          - { os: ubuntu-latest, pm: yarn-pnp }
+          - { os: ubuntu-latest, pm: bun }
+          # Windows links a bin as a .cmd wrapper that passes the real path, and
+          # macOS resolves /tmp through a symlink. Both change what the entry
+          # guard sees, so both are covered rather than reasoned about.
+          - { os: windows-latest, pm: npm }
+          - { os: macos-latest, pm: npm }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Install ${{ matrix.pm }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case '${{ matrix.pm }}' in
+            pnpm) npm install -g pnpm@10 ;;
+            # Berry, installed from npm rather than through corepack so the
+            # version is pinned and no global opt-in is needed. It takes over
+            # the `yarn` command, which is what the smoke script calls.
+            yarn-pnp) npm install -g @yarnpkg/cli-dist@4 ;;
+            # bun's own binary arrives via its postinstall, so npm can do this
+            # and the pipeline needs neither curl|bash nor a third-party action.
+            bun) npm install -g bun ;;
+            *) ;;  # npm and yarn classic are already on the runners
+          esac
+
+      - name: Smoke-test the packed artifact
+        shell: bash
+        run: .github/scripts/smoke-packed-artifact.sh '${{ matrix.pm }}'
+
   openapi:
     name: OpenAPI examples resolve
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       # Keeps the README's integration snippets honest: they are extracted from
       # these files, so if the specs stop resolving the docs are already wrong.
-      - run: npx --yes @redocly/cli@latest lint examples/openapi-3.1-post-search.yaml
-      - run: npx --yes @redocly/cli@latest lint examples/openapi-3.2-query-method.yaml
+      #
+      # Pinned: with @latest, a new upstream rule turns every open PR red at once, for
+      # reasons none of them contain. Bump it deliberately, in a PR of its own.
+      - run: npx --yes @redocly/cli@2.91.0 lint examples/openapi-3.1-post-search.yaml
+      - run: npx --yes @redocly/cli@2.91.0 lint examples/openapi-3.2-query-method.yaml
+
+  # The site renders SPEC.md, generates its operator reference from the schema, and serves the
+  # schema at its $id, and some of its pages are written by hand against the spec. So a spec
+  # change is also a site change, and this finds out which before the spec change merges,
+  # rather than in the site's sync PR after a release. sync.mjs --from reads this checkout
+  # instead of GitHub; the site's own `npm test` does the judging.
+  #
+  # A change that needs the site changed too pairs with a site branch of the same name: it is
+  # used instead of the site's main when it exists.
+  site:
+    name: openpredicate.tech builds against this change
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: spec
+
+      - name: Pick the site branch
+        id: site
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads https://github.com/OpenPredicate/openpredicate.tech.git "$BRANCH" > /dev/null; then
+            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
+            echo "::notice::Using the paired site branch '$BRANCH'."
+          else
+            echo "ref=main" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v5
+        with:
+          repository: OpenPredicate/openpredicate.tech
+          ref: ${{ steps.site.outputs.ref }}
+          path: site
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: site/.nvmrc
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - run: npm ci
+        working-directory: site
+      - run: node sync.mjs --from ../spec
+        working-directory: site
+      - run: npm test
+        working-directory: site
+
+  # The one job main's ruleset requires. It stands for the others, so adding or renaming a
+  # job above never means editing the ruleset.
+  check:
+    name: check
+    if: always()
+    needs: [test, artifact, openapi, site]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done

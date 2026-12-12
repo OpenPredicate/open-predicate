@@ -4,7 +4,7 @@
  *   jql-generated  pet.filter.json, generated from pet.resource.json. Per-field
  *                  operators and per-field operand domains. What README
  *                  §"Exposing search to an agent" actually recommends.
- *   jql-published  query-language-schema.json with $defs/FieldPath narrowed to
+ *   jql-published  open-predicate-schema.json with $defs/FieldPath narrowed to
  *                  the queryable paths. One Constraint shared by every field,
  *                  so no domains. The cheap setup, and the control that says
  *                  how much of any win belongs to the generator rather than to
@@ -37,7 +37,7 @@ const GENERATED = JSON.parse(readFileSync(join(here, "..", "pet.filter.json"), "
  */
 function narrowedGrammar() {
   const grammar = JSON.parse(
-    readFileSync(join(here, "..", "..", "..", "query-language-schema.json"), "utf8"),
+    readFileSync(join(here, "..", "..", "..", "open-predicate-schema.json"), "utf8"),
   );
   grammar.$id = "https://example.invalid/intent-to-filter/pet.published.json";
   grammar.$defs.FieldPath = {
