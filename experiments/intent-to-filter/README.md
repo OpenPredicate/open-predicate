@@ -31,6 +31,12 @@ interest. They are the reason the other five are worth believing.
 *and* on the silent-failure rate that this repository argues is the thing that
 matters. Details under Results, reported against each numbered prediction.
 
+**December: the schema arms were measured on degraded schemas.** A re-run for
+[#26](https://github.com/OpenPredicate/open-predicate/issues/26), with the schema delivered intact,
+found that `jql-generated` was sent a defective flattening and `jql-raw` lost its `$defs` in
+transit. So neither schema arm above measured the schema itself. See
+[December: the schema arms with the schema intact](#december-the-schema-arms-with-the-schema-intact).
+
 **The plan changed once, under duress.** It was designed for Claude Opus 5 and
 Haiku 4.5. No working Anthropic key was available, and the three keys that did
 work — OpenAI, Google, Groq — turned out to make a better experiment: the claim
@@ -460,6 +466,63 @@ in 0.5.0, and #8 was fixed there too, with the soundness test replaced by a
 property check. The other three are still open. The loud-versus-silent paragraph
 is now in README §"Exposing search to an agent", the deliverability problem is
 still undocumented, and the COMPARISON.md paragraph still has no citation.
+
+## December: the schema arms with the schema intact
+
+[#26](https://github.com/OpenPredicate/open-predicate/issues/26) asks what `--target mcp` should
+emit: the generated schema as it is, with `$defs`, or a flattened one. Half of that is a question
+about providers, which needs their keys. The other half is a question about the model: given the
+schema intact, does it write correct filters from either shape? That half was run without a
+provider, using Claude Opus 5.5 subagents as the model, through
+[`subagent.mjs`](./subagent.mjs). Each fresh subagent got one workspace outside the repository,
+holding the tool definition and a batch of 15 or 16 questions, and nothing else. Its answers are
+graded by `report.mjs` exactly like a provider's.
+
+Three delivery shapes, one trial each over the 63 questions:
+
+```
+  shape                                      n   correct    loud   silent
+  generated, $defs and $ref intact          59   90% ± 8      0%       7%
+  flattened at recursion only (new)         59   90% ± 8      0%       7%
+  flattened by dereference(), as in Sept.   59   78% ±10      2%       5%
+```
+
+**The two intact shapes fail on the same five questions, and on nothing else.** b06, b11 and b13
+put `$unknownAs: true` on a quantifier to include pets whose array is missing, and c04 adds a
+`shelter` `$exists`. All four return the right rows on the ten records but mean something else on
+the two hundred of the differential set: they are readings of what "no labels" means. f01 maps a
+field the API does not expose onto `notes`. None of the five is a misreading of the schema.
+
+**`dereference()` had a defect, and it is the whole of the twelve-point gap.** It cuts at a fixed
+*reference depth*, not at recursion, so at its default of 1 it stubs every second-level reference
+as "a nested filter". That covers the operand of `$eq` and `$ne` on every field, the members of
+`$in`, the bounds of `$between`, and every field of a vaccination inside `$some`: 285 stubs in
+all. The subagents said so, and seven vaccination questions went unanswered because the schema never
+named a vaccination's fields. `flattenAtRecursion()` in [`deref.mjs`](./deref.mjs) is the
+flattening that was meant. It stubs only where a filter re-enters itself (`$and`, `$or` and `$nor`,
+9 places), and at 67,931 characters it is barely larger than the generated schema's 61,625.
+
+**What this changes in the September results.** Both schema arms measured a degraded schema.
+`jql-raw` reached GPT-5.5 with its `$defs` discarded, finding 2. `jql-generated` reached it as this
+defective flattening, and scored 79%, close to the 78% Claude scored on the same file. So H1 to H3
+were tested against a schema the model could not fully see. The 9% silent-failure and 4% repair
+figures quoted in the repository's README come from that arm. This run cannot replace them: it is
+a different model, one trial, and 59 graded questions per shape. What it can say is that those
+figures measure the delivery, not the language, until the September arms are re-run on GPT-5.5
+with `flattenAtRecursion()`.
+
+**For `--target mcp`:** either shape works for the model, and they are the same size. Use the
+generated schema as it is wherever the provider keeps `$defs`, and `flattenAtRecursion()` where it
+does not. Neither is a sound narrowing once flattened, because a stub accepts any object, so the
+server still validates every call against the full generated schema, as `examples/mcp-server`
+does.
+
+**What this does not show.** A subagent reads the tool definition as a file, not through an API's
+tool channel, so this says nothing about what a provider drops. Questions in a batch share a
+context, so they are less independent than one call each. One trial gives wide intervals. And
+there was no repair round to measure: one answer in 177 was rejected.
+
+The raw answers are in [`results/claude-subagent.jsonl`](./results/claude-subagent.jsonl).
 
 ## What this does not show
 

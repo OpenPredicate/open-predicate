@@ -67,7 +67,7 @@
     "test:ruleset": "node rulesets/check.mjs",
     "test:experiment": "node --test experiments/filter-to-sql/compile.test.mjs experiments/filter-to-sql/conformance.test.mjs experiments/prose-only/triage.test.mjs",
     "experiment": "node experiments/filter-to-sql/run.mjs",
-    "test:intent": "node --test experiments/intent-to-filter/gold.test.mjs",
+    "test:intent": "node --test experiments/intent-to-filter/gold.test.mjs experiments/intent-to-filter/delivery.test.mjs",
     "intent": "node experiments/intent-to-filter/report.mjs",
     "intent:run": "node experiments/intent-to-filter/runner.mjs",
     "check": "npm test && npm run test:experiment"

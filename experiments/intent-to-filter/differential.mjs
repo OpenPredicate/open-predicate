@@ -155,7 +155,9 @@ export const BINDING = { ...HYBRID_BINDING, table: "pets" };
 export function openDifferential() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA case_sensitive_like = ON");
-  db.function("jql_regex", { deterministic: true }, (value, pattern, flags) => {
+  // The name the compiler emits (op_regex since the v0.6.0 rename; this still said jql_regex,
+  // so any graded filter with $regex threw and report.mjs could not run).
+  db.function("op_regex", { deterministic: true }, (value, pattern, flags) => {
     if (value === null || value === undefined) return null;
     try {
       return new RegExp(pattern, flags || undefined).test(String(value)) ? 1 : 0;
