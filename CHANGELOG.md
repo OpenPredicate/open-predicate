@@ -7,6 +7,15 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ## [Unreleased]
 
+### Changed
+
+- **Two sentences clarified, with no change to any requirement**
+  ([#46](https://github.com/OpenPredicate/open-predicate/issues/46)). The equality row of the
+  §4.3 table now says that a `null` value is UNKNOWN rather than unequal, as §4.2 and §5.1
+  already did. §5.4 now says that a `$field` or `$literal` among `$in`'s members needs the
+  `refs` profile, as the generated schemas already enforced. Both readings had to be
+  reconstructed by the prose-only run.
+
 ### Added
 
 - **An experiment that implements the specification from its prose alone**
