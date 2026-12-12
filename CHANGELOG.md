@@ -9,14 +9,21 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ## [0.7.0] — 2026-12-12
 
-**Two requirements the specification relied on, now stated.** Operands MUST be bound rather than
-concatenated into a statement, and a filter with a duplicate member name MUST be rejected
+**Two requirements stated, and the tools to check an implementation against them.** Operands MUST
+be bound rather than concatenated into a statement, and a filter with a duplicate member name MUST
+be rejected
 ([`decisions/0002`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0002-compilation-safety-and-duplicate-members.md)).
 The second is the only change a caller can see, and it is why this is a minor release rather than a
 patch: a filter with a duplicate member name had no defined meaning before and is now rejected. The
-grammar is unchanged, the schema is byte-identical and the `$id` still names `v0.4.0`. Also in this
-release: a test that enforces the injection rule, the measurement of the agent claim, and a fix to
-the OpenAPI 3.2 example.
+grammar is unchanged, the schema is byte-identical and the `$id` still names `v0.4.0`.
+
+The rest is for whoever implements the specification, increasingly a coding agent. Conformance
+vectors for `core` and a runner (`npx @open-predicate/open-predicate conformance`) let an
+implementation check itself, hostile operands included. A Spectral ruleset holds an API's search
+operations to the grammar. An Agent Skill and an `AGENTS.md` block tell a coding agent how to build a
+search endpoint or an MCP search tool. The release also carries the measurement of the agent claim,
+with the prose corrected to match it, and fixes to the OpenAPI 3.2 example and the example MCP
+server's error mapping.
 
 ### Changed
 
