@@ -10,7 +10,7 @@ nothing here depends on JavaScript.
 
 | File | Profile | Vectors |
 | --- | --- | --- |
-| [`core.json`](./core.json) | `core` | every `core` operator, three-valued logic (§4.1), missing versus null (§4.2), implicit AND (§4.4), hostile operands (§7) |
+| [`core.json`](./core.json) | `core` | every `core` operator, three-valued logic (§4.1), missing versus null (§4.2), implicit AND (§4.4), structural equality with array and object operands (§5.1), hostile operands (§7) |
 | [`strings.json`](./strings.json) | `strings` | whole-value patterns, `_` and an escaped `%` (§5.5), literal substrings (§5.6), non-string values |
 | [`regex.json`](./regex.json) | `regex` | unanchored matching, `$flags` (§5.7), non-string values |
 | [`ranges.json`](./ranges.json) | `ranges` | inclusive bounds, `$nbetween` over a missing field (§5.3) |
@@ -66,11 +66,12 @@ follow-up.
 The vectors with ids from `a` to `f` were derived by hand from SPEC.md for
 [`experiments/filter-to-sql`](https://github.com/OpenPredicate/open-predicate/tree/main/experiments/filter-to-sql),
 before that compiler existed to check them, and checked against the prose again when they were
-lifted here. The `k`, `n`, `r`, `q`, `t` and `x` vectors were written for these files and derived
+lifted here. The `k`, `n`, `r`, `q`, `s`, `t`, `w` and `x` vectors were written for these files and derived
 from the records by hand too. The `h` vectors carry hostile operands: a safe implementation matches
 nothing on most of them, and on the rest gives the answer it would give without the hostile string.
 The compiler passes them under both of its storage bindings in `npm run test:experiment`, except
-`x03` and `x04`, which it rejects as `unsupported-operator`: SQLite cannot compare JSON objects
-structurally, so the compiler does not implement `refs` in full. That is a check on the compiler,
+`s01` to `s05` and `x03` and `x04`, which it rejects as `unsupported-operator`. It doesn't compare
+an array or object operand structurally, so it implements neither `core` nor `refs` in full.
+[open-predicate-python](https://github.com/OpenPredicate/open-predicate-python) passes all of them. That is a check on the compiler,
 not the source of the answers. `x02` found a bug in it when the refs vectors were written: a
 `$ne` against a reference that resolved to nothing matched instead of being UNKNOWN.

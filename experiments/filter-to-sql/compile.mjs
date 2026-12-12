@@ -667,8 +667,17 @@ function inSet(ctx, scope, acc, list, pointer) {
   }
   const byClass = new Map();
   let hasNull = false;
-  for (const value of list) {
+  for (const [n, value] of list.entries()) {
     const klass = classOf(value);
+    if (klass === "array" || klass === "object") {
+      // As in equality(): no structural comparison here, so refuse rather than hand SQLite a
+      // value it cannot bind. Without this, an array member reached the driver and threw.
+      throw new QueryProblem(
+        "unsupported-operator",
+        `$in against ${klass === "array" ? "an array" : "an object"} member is not supported by the ${ctx.dialect.name} backend`,
+        ptrJoin(pointer, n),
+      );
+    }
     if (klass === "null") hasNull = true;
     else byClass.set(klass, [...(byClass.get(klass) ?? []), value]);
   }
