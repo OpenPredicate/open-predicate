@@ -52,6 +52,17 @@ minor release may break compatibility, in which case the break is spelled out be
   rather than the grammar, and §9 ties the `$id` to the grammar — the same reasoning that left the
   `$id` alone through 0.5.0 and 0.6.0.
 
+- **The agent claims in the prose now carry the measured numbers**
+  ([#21](https://github.com/OpenPredicate/open-predicate/issues/21)). README §*Exposing search to
+  an agent* said a rejection with a pointer was "enough for an agent to repair its own request in
+  one round trip", and implied that valid-but-wrong filters were what this design prevents.
+  `experiments/intent-to-filter` measured both: a rejected filter was repaired on the next turn 4%
+  of the time, and silent wrong answers were no rarer with the generated schema than with a
+  documented search string (9% against 5%). The paragraph now says so, and so does the example
+  server's README. COMPARISON.md's claim that an agent gains "a great deal" from the grammar had no
+  citation; it now cites the measurement, which contradicts it, and says the case for the design
+  rests on the other rows. Non-normative prose only.
+
 ### Added
 
 - **An Agent Skill, `skills/openpredicate/SKILL.md`**

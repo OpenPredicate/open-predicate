@@ -104,9 +104,13 @@ Stated plainly, because these are the reasons to choose GraphQL and they are goo
 | **Incremental adoption** | One endpoint can adopt the filter grammar without the rest of the API changing. GraphQL is a parallel stack. |
 | **It is already in the toolchains** | JSON Schema is what OpenAPI 3.1 speaks and what an MCP `inputSchema` is. No new parser, client or IDE plugin. |
 
-That last row is worth more in 2026 than it was in 2016. An LLM agent gains little from
-client-specified projection — it did not want the other fields anyway — and a great deal from a
-grammar it can be handed, validated against, and corrected by in one round trip. See
+That last row is what lets the same grammar be handed to an LLM agent as a tool's input schema,
+with nothing to install. Whether the agent then writes *better* filters is a separate question, and
+the project's own measurement says no: given the same questions, a model answered correctly more
+often against a documented search string than against the generated schema, at a fifteenth of the
+tokens per correct answer
+([`experiments/intent-to-filter`](https://github.com/OpenPredicate/open-predicate/tree/main/experiments/intent-to-filter)).
+The case for this design rests on the rows above, not on agents. See
 [README §*Exposing search to an agent*](./README.md#exposing-search-to-an-agent).
 
 ---
