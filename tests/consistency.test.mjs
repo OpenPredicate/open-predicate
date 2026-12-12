@@ -123,3 +123,27 @@ test("the AGENTS.md block in the README says what SPEC.md and the generator say"
   const help = execFileSync(process.execPath, [join(root, bin), "conformance", "--help"], { encoding: "utf8" });
   assert.ok(help.includes(check[2]), `conformance --help does not mention ${check[2]}`);
 });
+
+test("the Agent Skill is well-formed, pinned to this grammar, and carries the README's AGENTS.md block", () => {
+  const file = "skills/openpredicate/SKILL.md";
+  const skill = read(file);
+  const front = skill.match(/^---\n([\s\S]*?)\n---\n/)?.[1];
+  assert.ok(front, `${file} has no frontmatter`);
+  const field = (name) => front.match(new RegExp(`^ *${name}: *"?([^"\\n]*)"?$`, "m"))?.[1];
+
+  // The Agent Skills format: a lowercase-hyphenated name equal to its directory, and a
+  // description short enough for an agent's skill index.
+  assert.equal(field("name"), "openpredicate");
+  assert.match(field("name"), /^[a-z0-9]+(-[a-z0-9]+)*$/);
+  assert.ok(field("description")?.length > 0 && field("description").length <= 1024, "description must be 1 to 1024 characters");
+
+  // A skill is copied into other repositories and outlives the version it was written for, so it
+  // says which grammar it describes, and that has to be this one.
+  assert.equal(field("schema"), schema.$id, "the skill's pinned schema is not this grammar's $id");
+  assert.ok(schema.$id.includes(`/v${field("grammar")}/`), "the skill's grammar version is not the one in the $id");
+  assert.ok(skill.replace(/\s+/g, " ").includes(`grammar ${field("grammar")}`), "the body does not name the pinned grammar");
+
+  const block = (text) => text.match(/<!-- agents-md:start -->\n([\s\S]*?)<!-- agents-md:end -->/)?.[1];
+  assert.ok(block(skill), `${file} has no agents-md block`);
+  assert.equal(block(skill), block(read("README.md")), "the skill's AGENTS.md block differs from the README's");
+});
