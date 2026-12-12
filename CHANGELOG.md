@@ -7,16 +7,20 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ## [Unreleased]
 
-### Changed
-
-- **Two sentences clarified, with no change to any requirement**
-  ([#46](https://github.com/OpenPredicate/open-predicate/issues/46)). The equality row of the
-  §4.3 table now says that a `null` value is UNKNOWN rather than unequal, as §4.2 and §5.1
-  already did. §5.4 now says that a `$field` or `$literal` among `$in`'s members needs the
-  `refs` profile, as the generated schemas already enforced. Both readings had to be
-  reconstructed by the prose-only run.
-
 ### Added
+
+- **Conformance vectors for every optional profile but `text`**
+  ([#45](https://github.com/OpenPredicate/open-predicate/issues/45)). `conformance/` now has
+  `strings.json`, `regex.json`, `ranges.json`, `types.json`, `collections.json` and `refs.json`
+  beside `core.json`: 47 vectors over the same ten records. Each operator in each profile is
+  exercised, which a test checks. 32 were lifted from `experiments/filter-to-sql`, with each answer
+  checked against the prose again. 15 were written for these files, among them `$nlike`, `$nilike`,
+  `$literal` and the cases where a non-string value must not be coerced. `text` has none, because
+  §5.12 leaves free-text matching to the server. The ranges vectors leave the empty-range question
+  (#44) undecided.
+- **`conformance --profile <name>`** runs one profile's vectors. Without it, the runner still runs
+  `core`.
+
 
 - **An experiment that implements the specification from its prose alone**
   ([#18](https://github.com/OpenPredicate/open-predicate/issues/18)). `experiments/prose-only`
@@ -26,6 +30,23 @@ minor release may break compatibility, in which case the break is spelled out be
   real ambiguity (an empty `$between` range against an absent value, §5.3) and two are wording
   gaps the schema or another section already settles. It also showed that no vector exercises a
   profile other than `core`.
+
+### Changed
+
+- **Two sentences clarified, with no change to any requirement**
+  ([#46](https://github.com/OpenPredicate/open-predicate/issues/46)). The equality row of the
+  §4.3 table now says that a `null` value is UNKNOWN rather than unequal, as §4.2 and §5.1
+  already did. §5.4 now says that a `$field` or `$literal` among `$in`'s members needs the
+  `refs` profile, as the generated schemas already enforced. Both readings had to be
+  reconstructed by the prose-only run.
+
+### Fixed
+
+- **The reference compiler matched `$ne` against a field reference that resolved to nothing.**
+  `{"weightKg": {"$ne": {"$field": "shelter.capacity"}}}` selected a record with no
+  `shelter.capacity`, where §5.11 makes the comparison UNKNOWN. Equality between two fields now
+  yields UNKNOWN when either side is absent or null. The new `refs` vectors found it. Only
+  `experiments/filter-to-sql` changes, and nothing published depended on it.
 
 ## [0.7.0] — 2026-12-12
 

@@ -589,7 +589,11 @@ function compareField(ctx, left, right, op, klasses, mismatch) {
     if (guards.length === 0) return cmp; // two typed columns: plain SQL, no guard
     branches.push(`WHEN ${guards.join(" AND ")} THEN ${cmp}`);
   }
-  if (branches.length === 0) return mismatch;
+  // A type mismatch is FALSE for equality, but absence and null are not a type mismatch: they
+  // are UNKNOWN (SPEC §4.2, §5.1), on either side, a reference included (§5.11). Without this
+  // branch, `{"a": {"$ne": {"$field": "b"}}}` matched a record with no `b`.
+  if (mismatch === "FALSE") branches.unshift(`WHEN ${left.isUnknown()} OR ${right.isUnknown()} THEN NULL`);
+  else if (branches.length === 0) return mismatch;
   return `CASE ${branches.join(" ")} ELSE ${mismatch} END`;
 }
 

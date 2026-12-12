@@ -63,15 +63,16 @@ port them:
   ajv-flavoured, not portable.
 - `tests/` is excluded from the published npm package, so the fixtures reach you only by cloning.
 
-[`conformance/core.json`](./conformance/core.json) holds a record set and filters over it, each
-with the exact set of record ids it selects, as plain JSON. It covers every `core` operator,
-three-valued logic and missing versus null, it ships in the package, and
-[`conformance/README.md`](./conformance/README.md) says how to run it against your implementation:
-`npx @open-predicate/open-predicate conformance --module ./evaluate.mjs` does it for you.
-`experiments/filter-to-sql` passes it in `npm run check`.
+[`conformance/`](./conformance/README.md) holds a record set and filters over it, each with the
+exact set of record ids it selects, as plain JSON: one file per profile, every profile but `text`.
+`core.json` covers every `core` operator, three-valued logic and missing versus null. The files
+ship in the package, and [`conformance/README.md`](./conformance/README.md) says how to run them
+against your implementation:
+`npx @open-predicate/open-predicate conformance --module ./evaluate.mjs --profile <name>` does it
+for you. `experiments/filter-to-sql` passes them in `npm run check`, apart from two it rejects and
+says why.
 
-**The highest-value contributions available are the rest of that suite:** vectors for the other
-profiles, and portable rejection cases keyed to the five error conditions in
+**The highest-value contribution available is the rest of that suite:** portable rejection cases keyed to the five error conditions in
 [SPEC.md §8](./SPEC.md) rather than to ajv keywords. Say so in an issue before starting, so the
 shape can be agreed.
 
