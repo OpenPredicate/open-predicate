@@ -1,0 +1,16 @@
+# expect: openpredicate-filter-is-openpredicate
+openapi: 3.2.0
+info: { title: fixture, version: '1' }
+paths:
+  /pets:
+    query:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                filter: { type: string }
+      responses:
+        '200': { description: ok }
+        '400': { description: rejected filter }

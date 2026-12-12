@@ -56,20 +56,24 @@ port them:
 - [`tests/fixtures/`](https://github.com/OpenPredicate/open-predicate/tree/main/tests/fixtures) holds 32 valid and 28 invalid filters as declarative JSON.
   They are portable in shape, and there is a test asserting every operator in the grammar is
   exercised by at least one of them — the operator table and the fixture set are the same list.
-- They check **schema well-formedness only.** There are no records and no expected results, so they
-  cannot tell you whether an *evaluator* is correct, which is the part you would actually be writing.
+- They check **schema well-formedness only.** They cannot tell you whether an *evaluator* is
+  correct, which is the part you would actually be writing. That is what
+  [`conformance/`](./conformance/README.md) is for.
 - The `expectKeyword` member on invalid fixtures names a JSON Schema keyword and is therefore
   ajv-flavoured, not portable.
-- `tests/` is excluded from the published npm package, so today the fixtures reach you only by
-  cloning.
+- `tests/` is excluded from the published npm package, so the fixtures reach you only by cloning.
 
-**The highest-value single contribution available is closing that gap**, and most of the raw material
-exists: `experiments/filter-to-sql/cases.mjs` is already 73 cases over 10 records in the shape
-`{group, id, title, filter, expect}` — an evaluation corpus in everything but name. It is currently
-labelled *"an exercise, not a deliverable"*. Promoting it into a versioned, language-agnostic
-conformance suite with portable rejection cases (keyed to the five error conditions in
-[SPEC.md §8](./SPEC.md) rather than to ajv keywords) and shipping it in the package is open work, and
-it is wanted. Say so in an issue before starting so the shape can be agreed.
+[`conformance/core.json`](./conformance/core.json) holds a record set and filters over it, each
+with the exact set of record ids it selects, as plain JSON. It covers every `core` operator,
+three-valued logic and missing versus null, it ships in the package, and
+[`conformance/README.md`](./conformance/README.md) says how to run it against your implementation:
+`npx @open-predicate/open-predicate conformance --module ./evaluate.mjs` does it for you.
+`experiments/filter-to-sql` passes it in `npm run check`.
+
+**The highest-value contributions available are the rest of that suite:** vectors for the other
+profiles, and portable rejection cases keyed to the five error conditions in
+[SPEC.md §8](./SPEC.md) rather than to ajv keywords. Say so in an issue before starting, so the
+shape can be agreed.
 
 Where two implementations disagree about a case, that disagreement is a specification defect. Report
 it as a *spec ambiguity* — those are the most valuable issues this project can receive.
@@ -100,11 +104,11 @@ npm run check     # npm test, plus the filter-to-SQL experiment suite: what CI r
 ```
 
 CI additionally runs the suite on Node 20, 22 and 24, lints both OpenAPI example documents with
-`@redocly/cli`, and builds [openpredicate.tech](https://github.com/OpenPredicate/openpredicate.tech)
+`@redocly/cli`, checks the Spectral ruleset against its fixtures (`npm run test:ruleset`), and builds [openpredicate.tech](https://github.com/OpenPredicate/openpredicate.tech)
 against your change, so a change that would break the site fails here rather than after release.
 If it needs a site change too, push a branch with the same name to the site repository; CI uses it
 instead of the site's `main`. Everything is ESM JavaScript on Node with no runtime dependencies; the only
-dev-dependencies are `ajv` and `ajv-formats`. Please keep it that way — a specification repository
+dev-dependencies are `ajv` and `ajv-formats`. Redocly and Spectral run through a pinned `npx`, not as dependencies. Please keep it that way — a specification repository
 that is expensive to check out is a specification with fewer implementations.
 
 A few invariants the tests enforce, so you find out from CI rather than from review: the schema

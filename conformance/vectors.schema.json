@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OpenPredicate conformance vectors",
+  "description": "A record set, and filters over it with the exact set of record ids each one selects. Plain JSON, so any implementation can load it: put the records behind your evaluator, run each filter, and compare the ids you get with `expect` as a set.",
+  "type": "object",
+  "required": ["profile", "grammar", "records", "vectors"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "profile": {
+      "description": "The SPEC.md §2.1 profile these vectors exercise. A filter in the file uses only that profile's operators.",
+      "enum": ["core", "strings", "regex", "ranges", "types", "collections", "refs", "text"]
+    },
+    "grammar": {
+      "description": "The grammar version the vectors were written against: the version in the schema's $id.",
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "records": {
+      "description": "The documents being searched. Each has a string `id`, which is what `expect` lists; everything else is data.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": { "id": { "type": "string" } }
+      }
+    },
+    "vectors": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "filter", "expect"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][0-9]{2}[a-z]?$" },
+          "title": { "type": "string", "minLength": 1 },
+          "filter": { "description": "A filter document, valid against open-predicate-schema.json.", "type": "object" },
+          "expect": {
+            "description": "The ids of exactly the records the filter selects. Order is not significant.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string" }
+          },
+          "sections": {
+            "description": "The SPEC.md sections that decide the answer.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^§\\d+(\\.\\d+)?$" }
+          },
+          "note": { "description": "Why the answer is what it is.", "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -267,6 +267,26 @@ Narrowing `FieldPath` restricts *which* fields may be named. It cannot restrict 
 
 > An earlier design used draft 2020-12 `$dynamicRef`/`$dynamicAnchor` so the override could be applied *without* copying the file. It was dropped: ajv 8.20 does not resolve it correctly even for the canonical recursive case, and OpenAPI tooling support is worse. A plain `$ref` works in every validator.
 
+
+### Linting an API that uses it
+
+The package ships a [Spectral](https://github.com/stoplightio/spectral) ruleset, so CI, or a governance platform that accepts Spectral rulesets, can hold every search operation in an API to it:
+
+```yaml
+# .spectral.yaml
+extends:
+  - spectral:oas
+  - ./node_modules/@open-predicate/open-predicate/rulesets/openpredicate.spectral.yaml
+```
+
+| Rule | Severity | Flags |
+| --- | --- | --- |
+| `openpredicate-search-has-filter` | error | a search operation whose JSON body has no `filter` |
+| `openpredicate-filter-is-openpredicate` | error | a `filter` that is neither the grammar nor a schema generated from it |
+| `openpredicate-search-documents-400` | warn | a search operation with no `400` for a rejected filter |
+| `openpredicate-no-filter-query-parameter` | warn | a `filter` query parameter: a second, unvalidated syntax |
+
+A search operation is `post` on a path ending in `/search`, or a 3.2 `query` operation. The rule names are public: turn one off or change its severity by name in your own ruleset. `npm run test:ruleset` checks each rule against a fixture that must trigger it and the examples that must not.
 ## Conformance profiles
 
 Not every backend can implement every operator, and silently ignoring a clause you cannot execute widens the result set — the worst possible failure for a filter. So operators are grouped into profiles, published in the schema under `x-profiles`:
@@ -274,6 +294,17 @@ Not every backend can implement every operator, and silently ignoring a clause y
 `core` · `strings` · `regex` · `ranges` · `types` · `collections` · `refs` · `text`
 
 Implement `core` in full; take the rest whole or not at all. Reject unsupported operators with an `unsupported-operator` error, and publish what you accept through a capability document. [SPEC.md §2](./SPEC.md#2-conformance).
+
+### Testing an implementation
+
+[`conformance/`](./conformance/README.md) holds records, filters and the exact ids each filter selects. The package runs them against your evaluator:
+
+```bash
+npx @open-predicate/open-predicate conformance --module ./evaluate.mjs   # exports evaluate(records, filter)
+npx @open-predicate/open-predicate conformance --url http://localhost:3000/pets/search
+```
+
+The module form is the one to reach for: a few lines of adapter around whatever your implementation's own API is. [`experiments/filter-to-sql/evaluate.mjs`](https://github.com/OpenPredicate/open-predicate/blob/main/experiments/filter-to-sql/evaluate.mjs) is one. The URL form POSTs `{ "filter": … }` and needs the service to be serving exactly the vectors' records. Either way it names each failing vector with the SPEC.md section that decides it, and exits non-zero. The vectors include hostile operands, so an implementation that concatenates operands into SQL fails, and so does one whose store a hostile operand damages.
 
 ## Errors
 
@@ -393,7 +424,7 @@ inputSchema: {
 
 An agent sees only the tool definition you hand it. It does not fetch this schema and it does not read [SPEC.md](./SPEC.md), so everything a correct filter requires has to be *in* that definition — which is exactly what inlining the grammar achieves. Each operator arrives carrying its own `description`, written for a reader who has never seen the language, and each field arrives carrying the values it accepts. Nothing about the query language needs to go in your system prompt, and so nothing about it drifts when your prompt changes.
 
-The language does the syntactic work for you. A malformed filter, an unknown field and an unsupported operator all come back as a `400` with a `pointer` at the offending clause ([SPEC.md §8](./SPEC.md#8-errors)) — enough for an agent to repair its own request in one round trip. What the language cannot catch is a filter that is *valid and wrong*. Those fail as an empty result set, which an agent cannot distinguish from "no such records", so it reports a confident false negative. Three cases account for most of them:
+A malformed filter, an unknown field and an unsupported operator all come back as a `400` with a `pointer` at the offending clause ([SPEC.md §8](./SPEC.md#8-errors)), so the agent is at least told. Don't count on it repairing the request from that alone. In this repository's own measurement ([`experiments/intent-to-filter`](https://github.com/OpenPredicate/open-predicate/tree/main/experiments/intent-to-filter): GPT-5.5, 63 questions, 5 trials each), a filter rejected by the generated schema was repaired on the next turn 4% of the time. The harder failure is a filter that is *valid and wrong*. It returns the wrong rows, often none, and an agent cannot tell an empty result from "no such records". The same measurement found these no rarer with the generated schema than with a documented search string: 9% of answers against 5%. Three mistakes account for most of them, and the generated schema turns the first and third into rejections:
 
 | Mistake | Why the agent makes it |
 | --- | --- |
@@ -415,7 +446,45 @@ Two more, from building the example:
 
 **Return a rejection as a tool error, not a protocol error.** `isError: true` with the problem in the content puts the pointer in front of the model, which is what makes the repair-and-retry round trip happen at all. A JSON-RPC error gets swallowed by the client and the model learns nothing.
 
+**Validate against the published grammar before the generated schema.** The generated schema rejects a misspelled `$eqq` and an unoffered `$regex` the same way, as a `$` member it does not allow. [SPEC.md §8](./SPEC.md#8-errors) calls the first `malformed-query` and the second `unsupported-operator`, and an agent repairs them differently: by fixing the spelling, or by choosing another operator. Whatever fails the grammar is malformed, and only what passes it needs the generated schema to tell `unknown-field`, `unsupported-operator` and `invalid-operand` apart. The example server does this, and `tests/mcp-example.test.mjs` checks each condition.
+
 The cost is size: for the pet resource the tool definition is about 42 KB, paid once per session against a tool the agent may call many times, each call otherwise a guess. `--descriptions brief` and `--include` trim it; dropping profiles you do not implement trims it more.
+
+## Telling your coding agent
+
+If a coding agent writes your API, it decides the filter syntax, and without instructions it will invent one. Agents follow a rule written in the repository's instruction file more reliably than they follow example code, so the effective way to adopt OpenPredicate across an API is to state it once. Paste this into your `AGENTS.md` or `CLAUDE.md`:
+
+<!-- agents-md:start -->
+````markdown
+## Search and filtering
+
+Every search endpoint (`POST /…/search` or `QUERY`) and every MCP search tool takes its filter as
+an OpenPredicate filter (https://openpredicate.tech/llms.txt). Don't add filter query parameters
+or invent a filter syntax.
+
+- Generate each resource's filter schema from its JSON Schema with
+  `npx @open-predicate/open-predicate <resource.schema.json> --id <uri> --out <resource>.filter.json`
+  and validate every request against that file. Don't write a filter schema by hand.
+- Check the evaluator with `npx @open-predicate/open-predicate conformance --module <evaluate.mjs>`,
+  where the module exports `evaluate(records, filter)` returning the matching ids, and keep it
+  passing.
+- Bind every operand as a query parameter. Never concatenate one into a query. Resolve field paths
+  against the fields the endpoint exposes, and reject any other with `unknown-field`
+  (https://openpredicate.tech/spec/#7-safety-limits).
+- Reject a request whose JSON repeats a member name, with `malformed-query`
+  (https://openpredicate.tech/spec/#23-the-filter-document).
+- Reject an invalid filter with `400`, naming one of `malformed-query`, `unknown-field`,
+  `unsupported-operator`, `invalid-operand` or `query-too-complex`, with a JSON Pointer to the
+  clause (https://openpredicate.tech/spec/#8-errors). In an MCP tool, return it as a tool result
+  with `isError: true`, not as a protocol error.
+- `$ne` and `$not` exclude nulls unless the constraint carries `"$unknownAs": true`
+  (https://openpredicate.tech/spec/#41-three-valued-logic).
+````
+<!-- agents-md:end -->
+
+For the agent doing the work itself, the repository ships an [Agent Skill](https://github.com/OpenPredicate/open-predicate/blob/main/skills/openpredicate/SKILL.md) with the whole procedure: generating the schema, wiring it into OpenAPI or an MCP tool, the two-stage validation that maps each rejection to its §8 condition, safe evaluation, and the conformance check. It carries the block above, and installs with `npx skills add OpenPredicate/open-predicate`.
+
+Each line is a requirement from [SPEC.md](./SPEC.md) or a step the package does for you, and `tests/consistency.test.mjs` checks the block against both: the sections it links, the five conditions, the package name, and that both commands run as written.
 
 ## Safety
 
@@ -442,6 +511,7 @@ tests/validate.test.mjs        meta-validation + fixture runner
 tests/generator.test.mjs       the generator: narrowing, soundness, recursion
 tests/fixtures/valid/          one per operator; also the docs' example set
 tests/fixtures/invalid/        every defect this version fixes, pinned
+conformance/                   records, filters and the ids each selects: test an evaluator against them
 experiments/filter-to-sql/     an exercise: compile a filter to SQL, then judge the design by it
 experiments/intent-to-filter/  an exercise: put the same question to six interfaces, count what a model gets right
 .github/ISSUE_TEMPLATE/        design objection, spec ambiguity, implementation report

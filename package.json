@@ -46,6 +46,8 @@
   "files": [
     "open-predicate-schema.json",
     "tools/",
+    "conformance/",
+    "rulesets/openpredicate.spectral.yaml",
     "SPEC.md",
     "README.md",
     "CHANGELOG.md",
@@ -62,7 +64,8 @@
     "generate:example": "node tools/generate-filter-schema.mjs --config examples/pet.open-predicate.config.json",
     "example:mcp": "node examples/mcp-server/server.mjs",
     "example:mcp:demo": "node examples/mcp-server/demo.mjs",
-    "test:experiment": "node --test experiments/filter-to-sql/compile.test.mjs",
+    "test:ruleset": "node rulesets/check.mjs",
+    "test:experiment": "node --test experiments/filter-to-sql/compile.test.mjs experiments/filter-to-sql/conformance.test.mjs",
     "experiment": "node experiments/filter-to-sql/run.mjs",
     "test:intent": "node --test experiments/intent-to-filter/gold.test.mjs",
     "intent": "node experiments/intent-to-filter/report.mjs",
