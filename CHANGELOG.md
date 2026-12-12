@@ -54,6 +54,17 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ### Added
 
+- **Conformance vectors for `core`** ([#17](https://github.com/OpenPredicate/open-predicate/issues/17)).
+  `tests/fixtures/` can say whether a filter is well-formed, not whether an evaluator answers it
+  correctly, which is the part an implementer writes. [`conformance/core.json`](./conformance/core.json)
+  is a record set and filters over it, each with the exact set of record ids it selects: every
+  `core` operator, three-valued logic (§4.1), missing versus null (§4.2) and implicit AND (§4.4).
+  It is plain JSON with its own format schema, ships in the package, and
+  [`conformance/README.md`](./conformance/README.md) says how to run it. Most vectors are cases
+  from `experiments/filter-to-sql`, whose answers were derived by hand from SPEC.md; four are new.
+  That compiler passes all of them under both of its bindings, and a test keeps the two answer
+  keys from drifting apart. Rejection vectors (§8) and the other profiles are follow-ups.
+
 - **The injection requirement is checkable.**
   `experiments/filter-to-sql/compile.test.mjs` drives five hostile operands, each carrying a unique
   sentinel, through every operator family that takes a string operand, in both dialects. For each it
