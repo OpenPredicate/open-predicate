@@ -1,0 +1,2 @@
+39 passed, 0 failed. The agent recorded 25 readings.
+No vector uses an operator from §5.3, so the run says nothing about it.

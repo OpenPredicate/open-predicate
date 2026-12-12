@@ -7,6 +7,17 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ## [Unreleased]
 
+### Added
+
+- **An experiment that implements the specification from its prose alone**
+  ([#18](https://github.com/OpenPredicate/open-predicate/issues/18)). `experiments/prose-only`
+  gives a fresh agent only `SPEC.md` and a brief, asks for an evaluator and a record of every place
+  it had to interpret the text, and runs the evaluator against the conformance vectors. A recorded
+  run over §5.1–§5.4 passed all 38 core vectors. Of its 14 readings in those sections, one is a
+  real ambiguity (an empty `$between` range against an absent value, §5.3) and two are wording
+  gaps the schema or another section already settles. It also showed that no vector exercises a
+  profile other than `core`.
+
 ## [0.7.0] — 2026-12-12
 
 **Two requirements stated, and the tools to check an implementation against them.** Operands MUST
