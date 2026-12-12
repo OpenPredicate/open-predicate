@@ -460,6 +460,8 @@ or invent a filter syntax.
 ````
 <!-- agents-md:end -->
 
+For the agent doing the work itself, the repository ships an [Agent Skill](https://github.com/OpenPredicate/open-predicate/blob/main/skills/openpredicate/SKILL.md) with the whole procedure: generating the schema, wiring it into OpenAPI or an MCP tool, the two-stage validation that maps each rejection to its §8 condition, safe evaluation, and the conformance check. It carries the block above, and installs with `npx skills add OpenPredicate/open-predicate`.
+
 Each line is a requirement from [SPEC.md](./SPEC.md) or a step the package does for you, and `tests/consistency.test.mjs` checks the block against both: the sections it links, the five conditions, the package name, and that both commands run as written.
 
 ## Safety

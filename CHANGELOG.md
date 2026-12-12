@@ -54,6 +54,16 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ### Added
 
+- **An Agent Skill, `skills/openpredicate/SKILL.md`**
+  ([#27](https://github.com/OpenPredicate/open-predicate/issues/27)). It gives a coding agent the
+  procedure for adding a search endpoint or an MCP search tool: generate the schema, wire it into
+  OpenAPI 3.1 or 3.2 or an MCP tool, read the body with a duplicate-aware parser (§2.3), validate in
+  two stages so each rejection gets its §8 condition, evaluate with bound operands (§7), and keep
+  the conformance runner passing. It is pinned to grammar 0.4.0 and points at the specification
+  rather than restating it, because skills are copied between repositories and outlive the version
+  they describe. It carries the README's AGENTS.md block, and a consistency test keeps the two
+  identical and the pin equal to the schema's `$id`.
+
 - **A conformance runner** ([#23](https://github.com/OpenPredicate/open-predicate/issues/23)).
   `npx @open-predicate/open-predicate conformance --module ./evaluate.mjs` runs the vectors
   against any implementation wrapped as `evaluate(records, filter)`, and `--url` runs them against
