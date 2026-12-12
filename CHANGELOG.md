@@ -18,6 +18,12 @@ minor release may break compatibility, in which case the break is spelled out be
   `$literal` and the cases where a non-string value must not be coerced. `text` has none, because
   §5.12 leaves free-text matching to the server. The ranges vectors leave the empty-range question
   (#44) undecided.
+- **Core vectors for array and object operands** (`s01` to `s05`). §5.1 makes equality
+  structural: member order is ignored, arrays compare element by element, and numbers by value.
+  No vector used an array or object operand, so an implementation could reject them and still
+  pass `core`, though §2.1 requires `core` in full. `experiments/filter-to-sql` does reject them,
+  and now lists the five as known failures. open-predicate-python and
+  `examples/http-server` pass them.
 - **A collections vector for an UNKNOWN element under `$every`** (`w01`). §5.8 makes the
   quantifiers two-valued over elements: an element whose condition is UNKNOWN does not satisfy
   `$every`. No vector checked it. An implementation that let an UNKNOWN element through passed every
@@ -67,6 +73,10 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ### Fixed
 
+- **The reference compiler threw on `$in` with an array member.** It handed the array to SQLite as
+  a parameter, and the driver threw `TypeError` instead of the compiler answering. It now rejects the
+  member with `unsupported-operator`, as `$eq` already did for an array operand. Vector `s03`
+  found it.
 - **`experiments/intent-to-filter/report.mjs` could not grade any run.** Its differential database
   registered the compiler's regex function under the name it had before the 0.6.0 rename, so the
   first graded `$regex` filter threw. The function is registered as `op_regex` now.

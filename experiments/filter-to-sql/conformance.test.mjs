@@ -27,9 +27,15 @@ const suites = readdirSync(dir)
 const core = suites.find((s) => s.profile === "core");
 
 // Vectors this compiler rejects rather than answers. SQLite has no structural comparison of JSON
-// objects, so an object operand is refused with unsupported-operator (§2.1) instead of evaluated:
-// the compiler does not implement `refs` in full, and must not advertise it.
+// values, so an array or object operand is refused with unsupported-operator (§2.1) instead of
+// evaluated. The compiler therefore implements neither `core` nor `refs` in full, and must not
+// advertise them; open-predicate-python shows it can be done, by unrolling the operand's shape.
 const KNOWN = {
+  s01: "unsupported-operator",
+  s02: "unsupported-operator",
+  s03: "unsupported-operator",
+  s04: "unsupported-operator",
+  s05: "unsupported-operator",
   x03: "unsupported-operator",
   x04: "unsupported-operator",
 };
@@ -79,12 +85,19 @@ test("a vector lifted from cases.mjs still has the case's filter and answer", ()
   }
 });
 
-test("the conformance runner passes this compiler", executed, () => {
-  const out = execFileSync(process.execPath, [
-    join(root, "tools", "generate-filter-schema.mjs"), "conformance",
-    "--module", join(root, "experiments", "filter-to-sql", "evaluate.mjs"), "--json",
-  ], { encoding: "utf8" });
+test("the conformance runner fails this compiler on exactly its KNOWN core vectors", executed, () => {
+  let out;
+  try {
+    out = execFileSync(process.execPath, [
+      join(root, "tools", "generate-filter-schema.mjs"), "conformance",
+      "--module", join(root, "experiments", "filter-to-sql", "evaluate.mjs"), "--json",
+    ], { encoding: "utf8" });
+  } catch (error) {
+    assert.equal(error.status, 1, "the runner exits 1 when a vector fails");
+    out = error.stdout;
+  }
   const outcome = JSON.parse(out);
-  assert.equal(outcome.failed, 0, JSON.stringify(outcome.results.filter((r) => !r.pass), null, 2));
-  assert.equal(outcome.passed, core.vectors.length + 1);
+  const known = core.vectors.map((v) => v.id).filter((id) => KNOWN[id]);
+  assert.deepEqual(outcome.results.filter((r) => !r.pass).map((r) => r.id), known);
+  assert.equal(outcome.passed, core.vectors.length + 1 - known.length);
 });
