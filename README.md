@@ -417,6 +417,37 @@ Two more, from building the example:
 
 The cost is size: for the pet resource the tool definition is about 42 KB, paid once per session against a tool the agent may call many times, each call otherwise a guess. `--descriptions brief` and `--include` trim it; dropping profiles you do not implement trims it more.
 
+## Telling your coding agent
+
+If a coding agent writes your API, it decides the filter syntax, and without instructions it will invent one. Agents follow a rule written in the repository's instruction file more reliably than they follow example code, so the effective way to adopt OpenPredicate across an API is to state it once. Paste this into your `AGENTS.md` or `CLAUDE.md`:
+
+<!-- agents-md:start -->
+````markdown
+## Search and filtering
+
+Every search endpoint (`POST /…/search` or `QUERY`) and every MCP search tool takes its filter as
+an OpenPredicate filter (https://openpredicate.tech/llms.txt). Don't add filter query parameters
+or invent a filter syntax.
+
+- Generate each resource's filter schema from its JSON Schema with
+  `npx @open-predicate/open-predicate <resource.schema.json> --id <uri> --out <resource>.filter.json`
+  and validate every request against that file. Don't write a filter schema by hand.
+- Bind every operand as a query parameter. Never concatenate one into a query. Resolve field paths
+  against the fields the endpoint exposes, and reject any other with `unknown-field`
+  (https://openpredicate.tech/spec/#7-safety-limits).
+- Reject a request whose JSON repeats a member name, with `malformed-query`
+  (https://openpredicate.tech/spec/#23-the-filter-document).
+- Reject an invalid filter with `400`, naming one of `malformed-query`, `unknown-field`,
+  `unsupported-operator`, `invalid-operand` or `query-too-complex`, with a JSON Pointer to the
+  clause (https://openpredicate.tech/spec/#8-errors). In an MCP tool, return it as a tool result
+  with `isError: true`, not as a protocol error.
+- `$ne` and `$not` exclude nulls unless the constraint carries `"$unknownAs": true`
+  (https://openpredicate.tech/spec/#41-three-valued-logic).
+````
+<!-- agents-md:end -->
+
+Each line is a requirement from [SPEC.md](./SPEC.md) or a step the generator does for you, and `tests/consistency.test.mjs` checks the block against both: the sections it links, the five conditions, the package name and the generator's flags.
+
 ## Safety
 
 A filter is user input that becomes a query plan. [SPEC.md §7](./SPEC.md#7-safety-limits) sets recommended bounds on nesting depth, clause count, set length and body size, and requires rejection rather than truncation when they are exceeded.
