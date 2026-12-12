@@ -31,6 +31,7 @@
     {"id":"b11","title":"$every over an array of objects","filter":{"vaccinations":{"$every":{"vaccine":"rabies"}}},"expect":["p01","p03","p05","p06","p09","p10"],"sections":["§5.8"],"note":"$every over an empty array is TRUE, vacuously: p03, p06 and p10."},
     {"id":"b12","title":"$every over an array of scalars","filter":{"tags":{"$every":{"$ne":"indoor"}}},"expect":["p02","p03","p04","p07","p08","p09"],"sections":["§5.8"],"note":"p03's empty array satisfies $every vacuously."},
     {"id":"b13","title":"Negating a quantifier — where the empty array shows up","filter":{"$not":{"tags":{"$some":{"$ne":"indoor"}}}},"expect":["p03","p06"],"sections":["§5.8"],"note":"An empty array has no element satisfying $ne, so $some is FALSE and its negation TRUE."},
-    {"id":"b14","title":"$every over a field that is not an array","filter":{"name":{"$every":{"$ne":"x"}}},"expect":[],"sections":["§5.8"],"note":"name is a string, not an array, so $every is UNKNOWN for every record."}
+    {"id":"b14","title":"$every over a field that is not an array","filter":{"name":{"$every":{"$ne":"x"}}},"expect":[],"sections":["§5.8"],"note":"name is a string, not an array, so $every is UNKNOWN for every record."},
+    {"id":"w01","title":"An element whose condition is UNKNOWN does not satisfy $every","filter":{"vaccinations":{"$every":{"boosterDue":{"$gte":"2020-01-01"}}}},"expect":["p01","p03","p05","p06","p07","p09","p10"],"sections":["§5.8"],"note":"p02, p04 and p08 each have a vaccination with no boosterDue. The condition is UNKNOWN for that element, so it does not satisfy $every and the quantifier is FALSE, not UNKNOWN and not TRUE. The empty arrays of p03, p06 and p10 satisfy it vacuously."}
   ]
 }
