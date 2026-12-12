@@ -426,6 +426,8 @@ Two more, from building the example:
 
 **Return a rejection as a tool error, not a protocol error.** `isError: true` with the problem in the content puts the pointer in front of the model, which is what makes the repair-and-retry round trip happen at all. A JSON-RPC error gets swallowed by the client and the model learns nothing.
 
+**Validate against the published grammar before the generated schema.** The generated schema rejects a misspelled `$eqq` and an unoffered `$regex` the same way, as a `$` member it does not allow. [SPEC.md §8](./SPEC.md#8-errors) calls the first `malformed-query` and the second `unsupported-operator`, and an agent repairs them differently: by fixing the spelling, or by choosing another operator. Whatever fails the grammar is malformed, and only what passes it needs the generated schema to tell `unknown-field`, `unsupported-operator` and `invalid-operand` apart. The example server does this, and `tests/mcp-example.test.mjs` checks each condition.
+
 The cost is size: for the pet resource the tool definition is about 42 KB, paid once per session against a tool the agent may call many times, each call otherwise a guess. `--descriptions brief` and `--include` trim it; dropping profiles you do not implement trims it more.
 
 ## Telling your coding agent

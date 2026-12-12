@@ -3,8 +3,9 @@
  * demo.mjs — drives the server over stdio the way an MCP client would, so the
  * example can be seen working without wiring it into one.
  *
- * The calls are the ones worth seeing: two that succeed, and the three
- * mistakes an agent makes when it is guessing rather than reading the schema.
+ * The calls are the ones worth seeing: two that succeed, the three mistakes
+ * an agent makes when it is guessing rather than reading the schema, and the
+ * two ways an operator gets rejected, which an agent repairs differently.
  *
  *   node examples/mcp-server/demo.mjs
  */
@@ -31,6 +32,10 @@ const CALLS = [
     { tags: { $in: ["senior"] } }],
   ["a field that is not exposed",
     { internalNotes: { $contains: "bonded" } }],
+  ["an operator that does not exist",
+    { status: { $eqq: "available" } }],
+  ["an operator this endpoint does not offer",
+    { name: { $regex: "^B" } }],
 ];
 
 const server = spawn(process.execPath, [join(here, "server.mjs")], { stdio: ["pipe", "pipe", "inherit"] });
