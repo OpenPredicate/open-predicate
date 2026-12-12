@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import { DEFAULT_VECTORS, runConformance } from "../tools/conformance.mjs";
+import { DEFAULT_VECTORS, PROFILES, runConformance } from "../tools/conformance.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const bin = join(root, "tools", "generate-filter-schema.mjs");
@@ -137,4 +137,23 @@ test("the CLI drives an HTTP endpoint with POST { filter }", async () => {
   } finally {
     server.close();
   }
+});
+
+test("--profile picks a profile's vectors, and refuses one that has none", async () => {
+  const pass = moduleFile(`
+    import { readFileSync } from "node:fs";
+    const suite = JSON.parse(readFileSync(${JSON.stringify(join(root, "conformance", "collections.json"))}, "utf8"));
+    const answers = new Map(suite.vectors.map((v) => [JSON.stringify(v.filter), v.expect]));
+    export const evaluate = async (_records, filter) => answers.get(JSON.stringify(filter));
+  `);
+  const ok = await cli("--module", pass, "--profile", "collections", "--json");
+  assert.equal(ok.code, 0, ok.stdout);
+  assert.equal(JSON.parse(ok.stdout).profile, "collections");
+  assert.equal((await cli("--module", pass)).code, 1, "without --profile it runs core, which this module cannot answer");
+  assert.equal((await cli("--module", pass, "--profile", "text")).code, 2);
+  assert.equal((await cli("--module", pass, "--profile", "core", "--vectors", DEFAULT_VECTORS)).code, 2);
+});
+
+test("PROFILES names exactly the shipped vector files", () => {
+  for (const p of PROFILES) assert.equal(JSON.parse(readFileSync(join(root, "conformance", `${p}.json`), "utf8")).profile, p);
 });

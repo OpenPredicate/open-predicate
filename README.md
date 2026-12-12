@@ -302,9 +302,10 @@ Implement `core` in full; take the rest whole or not at all. Reject unsupported 
 ```bash
 npx @open-predicate/open-predicate conformance --module ./evaluate.mjs   # exports evaluate(records, filter)
 npx @open-predicate/open-predicate conformance --url http://localhost:3000/pets/search
+npx @open-predicate/open-predicate conformance --module ./evaluate.mjs --profile strings   # each profile you advertise
 ```
 
-The module form is the one to reach for: a few lines of adapter around whatever your implementation's own API is. [`experiments/filter-to-sql/evaluate.mjs`](https://github.com/OpenPredicate/open-predicate/blob/main/experiments/filter-to-sql/evaluate.mjs) is one. The URL form POSTs `{ "filter": … }` and needs the service to be serving exactly the vectors' records. Either way it names each failing vector with the SPEC.md section that decides it, and exits non-zero. The vectors include hostile operands, so an implementation that concatenates operands into SQL fails, and so does one whose store a hostile operand damages.
+The module form is the one to reach for: a few lines of adapter around whatever your implementation's own API is. [`experiments/filter-to-sql/evaluate.mjs`](https://github.com/OpenPredicate/open-predicate/blob/main/experiments/filter-to-sql/evaluate.mjs) is one. The URL form POSTs `{ "filter": … }` and needs the service to be serving exactly the vectors' records. Either way it names each failing vector with the SPEC.md section that decides it, and exits non-zero. Without `--profile` it runs `core`; run every profile you advertise, because §2.1 requires one to be implemented in full. The vectors include hostile operands, so an implementation that concatenates operands into SQL fails, and so does one whose store a hostile operand damages.
 
 ## Errors
 

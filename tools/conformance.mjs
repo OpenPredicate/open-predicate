@@ -2,8 +2,8 @@
  * conformance.mjs — run the conformance vectors against an implementation.
  *
  * Usage:
- *   open-predicate-generate conformance --module <file.mjs> [--vectors <file.json>] [--json]
- *   open-predicate-generate conformance --url <endpoint>    [--vectors <file.json>] [--json]
+ *   open-predicate-generate conformance --module <file.mjs> [--profile <name> | --vectors <file.json>] [--json]
+ *   open-predicate-generate conformance --url <endpoint>    [--profile <name> | --vectors <file.json>] [--json]
  *
  * From the registry: `npx @open-predicate/open-predicate conformance …`.
  *
@@ -13,7 +13,10 @@
  *           a JSON array, or an object holding one under `items`, `data` or `results`. The
  *           service must be serving exactly the vector file's `records`; this command cannot
  *           load them for you.
- * --vectors Defaults to the package's conformance/core.json.
+ * --profile The package's vectors for one SPEC.md §2.1 profile: core (the default), strings, regex,
+ *           ranges, types, collections or refs. A profile's vectors use core operators too. text
+ *           has none, because §5.12 leaves free-text matching to the server.
+ * --vectors A vector file of your own, in conformance/vectors.schema.json's format.
  * --json    One JSON object on stdout instead of the report.
  *
  * Exits 0 when every vector passes, 1 when any fails, 2 on a usage error.
@@ -29,7 +32,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const DEFAULT_VECTORS = join(here, "..", "conformance", "core.json");
+export const VECTORS_DIR = join(here, "..", "conformance");
+export const DEFAULT_VECTORS = join(VECTORS_DIR, "core.json");
+export const PROFILES = ["core", "strings", "regex", "ranges", "types", "collections", "refs"];
 
 /** The ids in an answer, which may be records or ids. */
 function idsOf(answer) {
@@ -116,7 +121,7 @@ export async function conformanceMain(argv, { stdout = process.stdout, stderr = 
   try {
     ({ values } = parseArgs({
       args: argv,
-      options: { module: { type: "string" }, url: { type: "string" }, vectors: { type: "string" }, json: { type: "boolean" }, help: { type: "boolean", short: "h" } },
+      options: { module: { type: "string" }, url: { type: "string" }, vectors: { type: "string" }, profile: { type: "string" }, json: { type: "boolean" }, help: { type: "boolean", short: "h" } },
     }));
   } catch (error) {
     stderr.write(`${error.message}\n`);
@@ -130,7 +135,15 @@ export async function conformanceMain(argv, { stdout = process.stdout, stderr = 
     stderr.write("conformance: give exactly one of --module <file.mjs> or --url <endpoint>\n");
     return 2;
   }
-  const suite = JSON.parse(readFileSync(values.vectors ?? DEFAULT_VECTORS, "utf8"));
+  if (values.profile && values.vectors) {
+    stderr.write("conformance: give --profile or --vectors, not both\n");
+    return 2;
+  }
+  if (values.profile && !PROFILES.includes(values.profile)) {
+    stderr.write(`conformance: no vectors for profile "${values.profile}"; there are ${PROFILES.join(", ")}\n`);
+    return 2;
+  }
+  const suite = JSON.parse(readFileSync(values.vectors ?? join(VECTORS_DIR, `${values.profile ?? "core"}.json`), "utf8"));
   let evaluate;
   try {
     evaluate = values.module ? await moduleEvaluator(values.module) : httpEvaluator(values.url);

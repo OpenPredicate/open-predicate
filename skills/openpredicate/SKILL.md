@@ -68,6 +68,8 @@ from memory. If the project pins a newer grammar, follow that version's specific
    npx @open-predicate/open-predicate conformance --module ./evaluate.mjs
    ```
 
+   That runs `core`. Add `--profile <name>` for each other profile you offer, because a profile
+   is all or nothing.
    `evaluate.mjs` exports `evaluate(records, filter)` returning the ids, or the records, that match.
    Load the records it is given into your store, or wrap a store already holding them. Every
    failure names the section that decides it. A wrong answer is a bug in the evaluator, not in the

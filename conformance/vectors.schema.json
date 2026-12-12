@@ -8,7 +8,7 @@
   "properties": {
     "$schema": { "type": "string" },
     "profile": {
-      "description": "The SPEC.md §2.1 profile these vectors exercise. A filter in the file uses only that profile's operators.",
+      "description": "The SPEC.md §2.1 profile these vectors exercise. A filter in the file uses only that profile's operators and core's.",
       "enum": ["core", "strings", "regex", "ranges", "types", "collections", "refs", "text"]
     },
     "grammar": {
