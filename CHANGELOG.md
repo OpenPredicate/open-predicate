@@ -65,6 +65,16 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ### Added
 
+- **A Spectral ruleset for APIs that use OpenPredicate**
+  ([#30](https://github.com/OpenPredicate/open-predicate/issues/30)).
+  `rulesets/openpredicate.spectral.yaml` ships in the package. It flags a search operation (`post`
+  on a path ending in `/search`, or a 3.2 `query` operation) whose body has no `filter`, whose
+  `filter` is neither the grammar nor a schema generated from it, or which documents no `400`, and
+  any `filter` query parameter. A generated schema is recognised by the `$comment` the generator
+  writes naming the grammar it was generated against. `npm run test:ruleset` lints a fixture per
+  rule that must trigger it, plus both OpenAPI examples, which must not, with Spectral pinned and run
+  through `npx`, since Spectral is not a dependency. CI runs it beside the Redocly lint.
+
 - **An Agent Skill, `skills/openpredicate/SKILL.md`**
   ([#27](https://github.com/OpenPredicate/open-predicate/issues/27)). It gives a coding agent the
   procedure for adding a search endpoint or an MCP search tool: generate the schema, wire it into

@@ -1,0 +1,15 @@
+# expect: openpredicate-search-documents-400
+openapi: 3.1.0
+info: { title: fixture, version: '1' }
+paths:
+  /pets/search:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                filter: { $ref: '../../open-predicate-schema.json' }
+      responses:
+        '200': { description: ok }

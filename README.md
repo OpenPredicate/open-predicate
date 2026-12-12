@@ -267,6 +267,26 @@ Narrowing `FieldPath` restricts *which* fields may be named. It cannot restrict 
 
 > An earlier design used draft 2020-12 `$dynamicRef`/`$dynamicAnchor` so the override could be applied *without* copying the file. It was dropped: ajv 8.20 does not resolve it correctly even for the canonical recursive case, and OpenAPI tooling support is worse. A plain `$ref` works in every validator.
 
+
+### Linting an API that uses it
+
+The package ships a [Spectral](https://github.com/stoplightio/spectral) ruleset, so CI, or a governance platform that accepts Spectral rulesets, can hold every search operation in an API to it:
+
+```yaml
+# .spectral.yaml
+extends:
+  - spectral:oas
+  - ./node_modules/@open-predicate/open-predicate/rulesets/openpredicate.spectral.yaml
+```
+
+| Rule | Severity | Flags |
+| --- | --- | --- |
+| `openpredicate-search-has-filter` | error | a search operation whose JSON body has no `filter` |
+| `openpredicate-filter-is-openpredicate` | error | a `filter` that is neither the grammar nor a schema generated from it |
+| `openpredicate-search-documents-400` | warn | a search operation with no `400` for a rejected filter |
+| `openpredicate-no-filter-query-parameter` | warn | a `filter` query parameter: a second, unvalidated syntax |
+
+A search operation is `post` on a path ending in `/search`, or a 3.2 `query` operation. The rule names are public: turn one off or change its severity by name in your own ruleset. `npm run test:ruleset` checks each rule against a fixture that must trigger it and the examples that must not.
 ## Conformance profiles
 
 Not every backend can implement every operator, and silently ignoring a clause you cannot execute widens the result set — the worst possible failure for a filter. So operators are grouped into profiles, published in the schema under `x-profiles`:
