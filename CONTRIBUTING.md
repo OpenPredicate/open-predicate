@@ -95,11 +95,15 @@ wrong place, and that is a specification bug.
 
 ```bash
 npm ci
-npm test          # 132 tests: schema meta-validation, fixtures, generator, narrowing property
+npm test          # schema meta-validation, fixtures, generator, narrowing property, consistency
+npm run check     # npm test, plus the filter-to-SQL experiment suite: what CI requires
 ```
 
-CI additionally runs the suite on Node 20, 22 and 24, and lints both OpenAPI example documents with
-`@redocly/cli`. Everything is ESM JavaScript on Node with no runtime dependencies; the only
+CI additionally runs the suite on Node 20, 22 and 24, lints both OpenAPI example documents with
+`@redocly/cli`, and builds [openpredicate.tech](https://github.com/OpenPredicate/openpredicate.tech)
+against your change, so a change that would break the site fails here rather than after release.
+If it needs a site change too, push a branch with the same name to the site repository; CI uses it
+instead of the site's `main`. Everything is ESM JavaScript on Node with no runtime dependencies; the only
 dev-dependencies are `ajv` and `ajv-formats`. Please keep it that way — a specification repository
 that is expensive to check out is a specification with fewer implementations.
 

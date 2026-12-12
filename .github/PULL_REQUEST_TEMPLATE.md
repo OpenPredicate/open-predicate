@@ -23,7 +23,7 @@ See the table in [`GOVERNANCE.md`](../GOVERNANCE.md). If it is unclear which app
 
 ## Checks
 
-- [ ] `npm test` passes locally (132 tests)
+- [ ] `npm run check` passes locally (the suites, including the consistency checks on the prose)
 - [ ] New or changed operators have at least one fixture in `tests/fixtures/` — a test asserts every
       operator in the grammar is exercised, so the operator table and the fixture set stay the same list
 - [ ] `x-profiles` still covers exactly the operators the grammar defines
@@ -32,8 +32,15 @@ See the table in [`GOVERNANCE.md`](../GOVERNANCE.md). If it is unclear which app
 - [ ] No new runtime dependencies. `ajv` and `ajv-formats` as dev-dependencies are the whole toolchain,
       and keeping it that way is deliberate
 
+## The site
+
+- [ ] The `site` check is green: openpredicate.tech builds and passes its tests against this change
+- [ ] If the site needed a change (a new error condition needs a problem page, a renamed section
+      a hand-written page cites), a paired branch with **the same name** is open on
+      [`openpredicate.tech`](https://github.com/OpenPredicate/openpredicate.tech), and linked here
+
 ## Serving and release
 
-- [ ] If this moves the grammar version, the site needs `node sync.mjs <tag>` after release so the new
-      `$id` resolves — see [`RELEASING.md`](../RELEASING.md#serving-the-schema-from-its-id). A tag alone
-      does not finish a release
+- [ ] If this moves the grammar version, the new `$id` resolves only once the site's sync PR for the
+      release is merged — see [`RELEASING.md`](../RELEASING.md#serving-the-schema-from-its-id). A tag
+      alone does not finish a release

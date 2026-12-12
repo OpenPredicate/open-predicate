@@ -187,3 +187,28 @@ jobs:
             ${{ needs.verify.outputs.dry-run == 'true' && '--dry-run' || '' }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # A release is not finished until the site serves it: the new $id must resolve (RELEASING.md).
+  # The site's sync-spec workflow notices a release daily; this asks it to look now. It needs a
+  # fine-grained token with Actions: write on OpenPredicate/openpredicate.tech, because this
+  # run's own token cannot reach another repository. Without one, the daily run still opens
+  # the sync PR, so a missing token delays the site rather than failing the release.
+  site:
+    name: Ask the site to sync
+    needs: [verify, npmjs]
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Dispatch sync-spec on openpredicate.tech
+        env:
+          GH_TOKEN: ${{ secrets.SITE_SYNC_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::No SITE_SYNC_TOKEN secret; the site's daily sync will open the PR for $TAG instead."
+            exit 0
+          fi
+          gh workflow run sync-spec.yml --repo OpenPredicate/openpredicate.tech -f ref="$TAG"
+          echo "::notice::Asked openpredicate.tech to sync $TAG; merge the PR it opens to finish the release."
