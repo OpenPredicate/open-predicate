@@ -54,6 +54,16 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ### Added
 
+- **A conformance runner** ([#23](https://github.com/OpenPredicate/open-predicate/issues/23)).
+  `npx @open-predicate/open-predicate conformance --module ./evaluate.mjs` runs the vectors
+  against any implementation wrapped as `evaluate(records, filter)`, and `--url` runs them against
+  a search endpoint over HTTP. It reports each failing vector with the SPEC.md section that decides
+  it, and exits non-zero on any failure. `core.json` gains five vectors with hostile operands (§7),
+  and the runner repeats the first vector at the end, so an implementation that interpolates an
+  operand fails, and so does one whose store an interpolated `DROP TABLE` damaged. It is a
+  subcommand of the existing bin rather than a second one, because `npx` cannot choose between
+  two. `experiments/filter-to-sql/evaluate.mjs` adapts that compiler to it, and passes.
+
 - **Conformance vectors for `core`** ([#17](https://github.com/OpenPredicate/open-predicate/issues/17)).
   `tests/fixtures/` can say whether a filter is well-formed, not whether an evaluator answers it
   correctly, which is the part an implementer writes. [`conformance/core.json`](./conformance/core.json)
