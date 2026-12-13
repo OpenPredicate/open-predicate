@@ -64,6 +64,20 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ### Changed
 
+- **§2.3's duplicate-member rule binds the component that parses the filter, and §8 covers tool
+  calls** ([#63](https://github.com/OpenPredicate/open-predicate/issues/63),
+  [`decisions/0004`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0004-duplicate-members-behind-a-parsing-transport.md), proposed).
+  Over MCP, the JSON-RPC layer parses the message, and keeps the last of a repeated name, before
+  the tool sees the filter. No mainstream MCP SDK can report the duplicate, and
+  `examples/mcp-server` could not either. §2.3 now says that such a tool conforms without detecting
+  duplicates, provided it validates and evaluates the one value the transport parsed. §8 gains a
+  paragraph for filters in tool calls: return the rejection as the tool's result, marked as an
+  error, and turn off an SDK's own argument validation, whose rejection carries no condition and
+  no pointer. Spring AI's `validateToolInputs` is on by default and does exactly that
+  (open-predicate-java#5).
+  **Migration:** none for a caller. A tool behind a parsing transport that already rejected
+  duplicates still conforms. One that did not now conforms too, if it validates and evaluates the
+  same parsed value. The grammar and its `$id` are unchanged.
 - **Two sentences clarified, with no change to any requirement**
   ([#46](https://github.com/OpenPredicate/open-predicate/issues/46)). The equality row of the
   §4.3 table now says that a `null` value is UNKNOWN rather than unequal, as §4.2 and §5.1

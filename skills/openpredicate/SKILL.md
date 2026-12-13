@@ -77,7 +77,7 @@ from memory. If the project pins a newer grammar, follow that version's specific
 
 ## Adding an MCP search tool
 
-Steps 1, 2, 4 to 8 above apply unchanged. Only the transport differs:
+Steps 1, 2, 5 to 8 above apply unchanged. Only the transport differs:
 
 - **One tool per resource** (`search_pets`, `search_orders`), not a generic `search(resource,
   filter)`. `tools/list` is static, and the per-resource field list is most of what makes the tool
@@ -86,6 +86,10 @@ Steps 1, 2, 4 to 8 above apply unchanged. Only the transport differs:
   internal references resolve against it. MCP clients do not fetch a remote `$ref`.
 - **Return a rejection as a tool result with `isError: true`**, with the condition and the pointer
   in the content. A JSON-RPC error never reaches the model, so it cannot repair the filter.
+- **Turn off the SDK's own argument validation** (`validateToolInputs` in Spring AI and the MCP
+  Java SDK) and validate in the tool. The SDK's rejection has no condition and no pointer (§8).
+- **Step 4 does not apply.** The JSON-RPC layer has parsed the message before the tool sees the
+  filter, so the tool validates and evaluates that one parsed value (§2.3).
 - **Check what your client and model provider receive.** The schema is recursive and uses `$defs`,
   and providers handle that differently. Inspect the tool definition the model is actually sent
   before you rely on it.

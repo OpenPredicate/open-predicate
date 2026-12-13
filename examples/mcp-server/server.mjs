@@ -256,6 +256,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   if (!line.trim()) return;
   let request;
   try {
+    // JSON.parse keeps the last of a repeated member name, so a filter of
+    // {"$gt": 9, "$gt": 1} reaches the tool as {"$gt": 1}. That conforms: SPEC.md
+    // §2.3 binds the component that parses the filter from its bytes, and here
+    // validation and evaluation both read this one parsed value.
     request = JSON.parse(line);
   } catch {
     return send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } });
