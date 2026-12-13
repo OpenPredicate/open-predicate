@@ -33,14 +33,16 @@ function startServer() {
     pending.delete(message.id);
   });
   let next = 1;
-  const rpc = (method, params) =>
+  // `raw` sends a message whose text is built by hand, for what JSON.stringify cannot write.
+  const raw = (text) =>
     new Promise((resolve) => {
       const id = next++;
       pending.set(id, resolve);
-      server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+      server.stdin.write(`${text(id)}\n`);
     });
+  const rpc = (method, params) => raw((id) => JSON.stringify({ jsonrpc: "2.0", id, method, params }));
   const search = async (filter) => (await rpc("tools/call", { name: "search_pets", arguments: { filter } })).result;
-  return { rpc, search, stop: () => server.kill() };
+  return { raw, rpc, search, stop: () => server.kill() };
 }
 
 test("each rejection carries the §8 condition an agent needs to repair it", { skip: unavailable }, async () => {
@@ -69,6 +71,25 @@ test("each rejection carries the §8 condition an agent needs to repair it", { s
     const ok = await search({ status: "available" });
     assert.equal(ok.isError, false);
     assert.ok(ok.structuredContent.total > 0);
+  } finally {
+    stop();
+  }
+});
+
+// SPEC.md §2.3 binds the component that parses the filter from its bytes. Over MCP that is the
+// JSON-RPC layer, which keeps the last of a repeated name before the tool runs; the tool then
+// validates and evaluates that one value. So the filter is evaluated as {"$gt": 1}, not rejected.
+test("a repeated member name in a tool call is resolved by the transport, not rejected by the tool", { skip: unavailable }, async () => {
+  const { raw, rpc, search, stop } = startServer();
+  try {
+    await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "0" } });
+    const repeated = (await raw((id) =>
+      `{"jsonrpc":"2.0","id":${id},"method":"tools/call","params":{"name":"search_pets","arguments":{"filter":{"weightKg":{"$gt":9,"$gt":1}}}}}`)).result;
+    const last = await search({ weightKg: { $gt: 1 } });
+    const first = await search({ weightKg: { $gt: 9 } });
+    assert.equal(repeated.isError, false, "the tool rejected a value the transport had already parsed");
+    assert.notEqual(last.structuredContent.total, first.structuredContent.total, "the data does not tell the two readings apart");
+    assert.deepEqual(repeated.structuredContent, last.structuredContent);
   } finally {
     stop();
   }

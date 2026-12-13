@@ -107,6 +107,19 @@ swallowed by the client. Don't expect much repair even so: measured, the model
 fixed a rejected filter on the next turn 4% of the time
 ([`experiments/intent-to-filter`](../../experiments/intent-to-filter/README.md)).
 
+**Validate in the tool, not in the SDK.** MCP SDKs commonly check a tool's
+arguments against its `inputSchema` before the tool runs (Spring AI and the MCP
+Java SDK do by default, through `validateToolInputs`). Their rejection is the
+SDK's own text, with no condition and no pointer, and it replaces the problem
+the model needed. Turn it off and run the two-stage validation in the tool
+(SPEC.md §8). This example parses JSON-RPC itself, so there is nothing to turn
+off.
+
+**Repeated member names are the transport's to resolve.** The JSON-RPC layer
+parses the message before the tool sees the filter, so `{"$gt": 9, "$gt": 1}`
+arrives as `{"$gt": 1}`. Validation and evaluation read that same value, which
+is what SPEC.md §2.3 requires of a tool behind a transport that parses for it.
+
 ## One tool per resource
 
 `search_pets`, `search_orders`, `search_invoices` — not

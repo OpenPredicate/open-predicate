@@ -124,6 +124,13 @@ duplication has already collapsed — so the requirement binds the parser, not t
 implementation whose JSON parser cannot report duplicates needs to detect them while reading the
 document, or replace the parser.
 
+The requirement binds the component that parses the filter from its bytes. Where a transport parses
+the enclosing message before the implementation receives the filter, as JSON-RPC does for an MCP
+tool call, the duplication has collapsed before the implementation sees it. The validator and the
+evaluator then read the same parsed value, so the divergence this rule prevents cannot arise
+between them, and the implementation conforms without detecting duplicates. It MUST then validate
+and evaluate that one value, rather than read the filter again by another route.
+
 **Validation precedes evaluation, and parsing precedes both.** The limits of §7 bound what an
 implementation will evaluate; they do not bound what it will parse, and a parser exhausted by
 nesting depth has already failed before any of them applies. An implementation MUST therefore bound
@@ -554,6 +561,8 @@ These members restate part of the capability document (§2.2) deliberately: a cl
 ```
 
 A server MUST report the first error it finds rather than partially evaluating, and SHOULD report all of them when it can — a client fixing one clause at a time across round trips is a poor experience for a filter with a dozen clauses.
+
+**A filter in a tool call is answered by the tool.** Where a filter is an argument to a tool, as in the Model Context Protocol, a rejection SHOULD be the tool's result, marked as an error (`isError` in MCP) and carrying the condition and the `pointer` as above, rather than a protocol error, which a client need not show the model. Tool SDKs commonly validate arguments against the tool's input schema before the tool runs, and answer a rejected filter in their own words, with no condition and no pointer. A server SHOULD turn that validation off, or otherwise ensure that the rejection the client receives is the one this section describes, and validate the filter in the tool.
 
 ## 9. Versioning
 
