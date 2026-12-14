@@ -16,8 +16,7 @@ minor release may break compatibility, in which case the break is spelled out be
   exercised, which a test checks. 32 were lifted from `experiments/filter-to-sql`, with each answer
   checked against the prose again. 15 were written for these files, among them `$nlike`, `$nilike`,
   `$literal` and the cases where a non-string value must not be coerced. `text` has none, because
-  §5.12 leaves free-text matching to the server. The ranges vectors leave the empty-range question
-  (#44) undecided.
+  §5.12 leaves free-text matching to the server.
 - **Core vectors for array and object operands** (`s01` to `s05`). §5.1 makes equality
   structural: member order is ignored, arrays compare element by element, and numbers by value.
   No vector used an array or object operand, so an implementation could reject them and still
@@ -31,6 +30,14 @@ minor release may break compatibility, in which case the break is spelled out be
   ([open-predicate-python](https://github.com/OpenPredicate/open-predicate-python)) showed.
 - **`conformance --profile <name>`** runs one profile's vectors. Without it, the runner still runs
   `core`.
+- **`conformance --conflated <path>`** declares a path whose store cannot tell absent from null
+  ([#61](https://github.com/OpenPredicate/open-predicate/issues/61)). A vector that uses `$exists`
+  on that path then also passes when the filter is rejected with `unsupported-operator` at that
+  `$exists`, as §2.1 now allows. An answer is still checked against `expect`. Any other rejection,
+  and any rejection of another vector, still fails. The runner reads the condition and pointer
+  from a thrown error's `type` and `pointer`, or `problem.type` and `problem.pointer`, or from the
+  body of a non-2xx response. `runConformance(evaluate, suite, { conflated })` takes the same list.
+  The JSON report gains `conflated` and `rejected`.
 - **A search endpoint over HTTP**, in `examples/http-server/`: `POST /pets/search` as
   `examples/openapi-3.1-post-search.yaml` describes it, on `node:http` with no framework. It
   rejects duplicate member names (§2.3). It validates against the grammar and then the generated
@@ -81,6 +88,21 @@ minor release may break compatibility, in which case the break is spelled out be
   - **Migration:** an implementation that took every element member as exposed with the array must
     expose them, one by one or by a subtree binding of its own. A client that reads `fields` as
     record paths must skip the entries that have `within`. The grammar is unchanged.
+- **§5.3: an empty range is FALSE only where a comparison could be made**
+  ([#44](https://github.com/OpenPredicate/open-predicate/issues/44),
+  [`decisions/0005`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0005-empty-range-is-unknown-when-missing.md), proposed).
+  "If `lo > hi` the range is empty and the result is FALSE" could be read as overriding §5's rule
+  that an operator on a path that resolved to nothing is UNKNOWN. Under that reading,
+  `{"weightKg": {"$nbetween": [20, 10]}}` matched a record without `weightKg`. §5.3 now says the
+  empty range is FALSE for a value that can be compared with the bounds, and UNKNOWN for one that is
+  absent, `null` or of another type, which is what `value >= lo AND value <= hi` gives. Eight
+  ranges vectors decide it, `q04` to `q11`, for `$between`, `$nbetween` and `$not` around
+  `$between`. `experiments/filter-to-sql`, `examples/http-server` and the prose-only evaluator
+  already gave these answers.
+  **Migration:** none for a caller who never relied on an empty range matching a record that lacks
+  the field. An implementation that short-circuits `lo > hi` to FALSE for every record must
+  instead keep UNKNOWN for absent, null and mistyped values, so that `$nbetween` and `$not` exclude
+  them. The grammar and its `$id` are unchanged.
 
 - **§2.3's duplicate-member rule binds the component that parses the filter, and §8 covers tool
   calls** ([#63](https://github.com/OpenPredicate/open-predicate/issues/63),
@@ -96,12 +118,35 @@ minor release may break compatibility, in which case the break is spelled out be
   **Migration:** none for a caller. A tool behind a parsing transport that already rejected
   duplicates still conforms. One that did not now conforms too, if it validates and evaluates the
   same parsed value. The grammar and its `$id` are unchanged.
+- **§2.1: rejecting `$exists` where the store conflates absent and null still implements `core`**
+  ([#61](https://github.com/OpenPredicate/open-predicate/issues/61),
+  [`decisions/0006`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0006-exists-on-stores-that-conflate-absent-and-null.md), proposed).
+  §2.1 required `core` in full, and `$exists` is in `core`. §4.2 recommended that a store that
+  cannot tell an absent field from a null one reject `$exists`. Read together, a typed-column
+  store, such as JPA over entity columns, could not conform at all. §2.1 now says that the
+  rejection, as `unsupported-operator`, still implements `core`, provided the implementation
+  documents which paths conflate the two states and which state each reports, and its capability
+  document leaves `$exists` out of those paths' `operators`. §4.2 says the rejection points at the
+  `$exists`. The conformance runner gains `--conflated <path>` to declare such a path (below).
+  **Migration:** none for a caller, who should already read a path's `operators` rather than
+  derive them from `profiles` (§2.2). An implementation that rejected `$exists` on such paths and
+  did not claim `core` may claim it now, if its capability document says so per path. One that
+  answers `$exists` correctly is unaffected. The grammar and its `$id` are unchanged.
 - **Two sentences clarified, with no change to any requirement**
   ([#46](https://github.com/OpenPredicate/open-predicate/issues/46)). The equality row of the
   §4.3 table now says that a `null` value is UNKNOWN rather than unequal, as §4.2 and §5.1
   already did. §5.4 now says that a `$field` or `$literal` among `$in`'s members needs the
   `refs` profile, as the generated schemas already enforced. Both readings had to be
   reconstructed by the prose-only run.
+- **GOVERNANCE.md: correcting a factual status line is editorial**
+  ([#16](https://github.com/OpenPredicate/open-predicate/issues/16),
+  [`decisions/0007`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0007-governance-factual-corrections-are-editorial.md), proposed).
+  GOVERNANCE.md said there was "exactly one record" after a second had been merged, and fixing it
+  took a decision record, because every change to the document was normative. A correction to a
+  count or a list of what exists is now editorial. What the document requires, and the
+  maintainer list, are still normative. The stale sentence now points at `decisions/` and states no
+  count, which `tests/consistency.test.mjs` checks.
+  **Migration:** none.
 
 ### Fixed
 

@@ -23,7 +23,7 @@ what a conforming implementation must do.
 
 | Class | Examples | Requires |
 | --- | --- | --- |
-| **Editorial** | Typos, clarifications that cannot change behaviour, examples, tooling, tests, site copy | A pull request. One maintainer approval. |
+| **Editorial** | Typos, clarifications that cannot change behaviour, examples, tooling, tests, site copy, correcting a factual status line in this document (see [Changing this document](#changing-this-document)) | A pull request. One maintainer approval. |
 | **Substantive, compatible** | A new optional profile member, a new capability-document field, generator features, new fixtures | An issue first, then a pull request that references it. A `CHANGELOG.md` entry. |
 | **Normative** | Adding, removing or renaming an operator; changing semantics, three-valued logic, coercion, error conditions or the safety limits; anything that changes what `MUST` happen | A **decision record** under [`decisions/`](https://github.com/OpenPredicate/open-predicate/tree/main/decisions), merged before or with the implementation. A `CHANGELOG.md` entry with a migration note. A `$id` version bump per [SPEC.md §9](./SPEC.md). |
 
@@ -34,9 +34,9 @@ whether their implementation is still conforming.
 ## Decision records are the mechanism
 
 Significant design decisions are argued in writing under [`decisions/`](https://github.com/OpenPredicate/open-predicate/tree/main/decisions) rather than
-settled by commit message. There is currently **exactly one record** —
-[`0001-array-quantifiers-and-unknown-handling.md`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0001-array-quantifiers-and-unknown-handling.md).
-More are expected, and at least two are already owed: the resolution of
+settled by commit message. That directory is the list of records. Each one is numbered in the order
+it was written and states its status at the top, so this document does not count them. Some are
+already owed, among them the resolutions of
 [#1](https://github.com/OpenPredicate/open-predicate/issues/1) (scalar shorthand forcing `anyOf` on
 `Constraint`) and [#2](https://github.com/OpenPredicate/open-predicate/issues/2) (the capability
 document being RECOMMENDED at an unspecified location).
@@ -125,3 +125,13 @@ reinterpreted.
 This document is itself normative about process, so changing it is a normative change: it takes a
 decision record. The first genuinely useful amendment will be the one that removes "there is one
 maintainer" from the top.
+
+**Correcting a factual status line is editorial.** Some sentences here report the state of the
+project rather than its process, such as a count or a list of what exists. They go stale without
+the process changing. Bringing one back in line with the repository is an editorial change, a pull
+request with one maintainer approval
+([`decisions/0007`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0007-governance-factual-corrections-are-editorial.md)).
+This covers what the document reports, not what it requires. A change to who decides, how they
+decide, what earns a say, or what a class of change costs is still normative. So is a change to the
+maintainer list, because a maintainer is added by consensus and announced in a decision record. If
+it is unclear which a change is, it is normative.

@@ -16,6 +16,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { runConformance } from "../../tools/conformance.mjs";
 import { CASES } from "./cases.mjs";
 import { DOCUMENT_BINDING, HYBRID_BINDING, RECORDS } from "./dataset.mjs";
 
@@ -83,6 +84,31 @@ test("a vector lifted from cases.mjs still has the case's filter and answer", ()
     assert.deepEqual(vector.filter, source.filter, `${vector.id}: filter differs from cases.mjs`);
     assert.deepEqual([...vector.expect].sort(), [...source.expect].sort(), `${vector.id}: answer differs from cases.mjs`);
   }
+});
+
+test("the runner accepts this compiler's rejection of $exists on a column it is told conflates absent and null", executed, async () => {
+  // No shipped vector uses $exists on a path the hybrid binding promotes to a column, so this
+  // one is made up: `species` is a nullable column there, and p05 has no species. The compiler
+  // rejects $exists on it with unsupported-operator, as SPEC.md §4.2 recommends.
+  const suite = {
+    profile: "core",
+    grammar: core.grammar,
+    records: core.records,
+    vectors: [{ id: "z01", title: "A record with no species", filter: { species: { $exists: false } }, expect: ["p05"] }],
+  };
+  const evaluate = (_records, filter) => {
+    const result = harness.search(db, filter, HYBRID_BINDING);
+    if (result.problem) throw Object.assign(new Error(result.problem.detail), { problem: result.problem });
+    return result.ids;
+  };
+  const declared = await runConformance(evaluate, suite, { conflated: ["species"] });
+  assert.equal(declared.failed, 0);
+  assert.deepEqual(declared.results[0].rejected, { condition: "unsupported-operator", pointer: "/filter/species/$exists", path: "species" });
+  assert.equal((await runConformance(evaluate, suite)).failed, 2, "undeclared, the rejection fails the vector and its recheck");
+  // The document binding can tell the two states apart, so it answers, and the answer is checked.
+  const answered = await runConformance((_records, filter) => harness.search(db, filter, DOCUMENT_BINDING).ids, suite, { conflated: ["species"] });
+  assert.equal(answered.failed, 0);
+  assert.equal(answered.rejected, 0);
 });
 
 test("the conformance runner fails this compiler on exactly its KNOWN core vectors", executed, () => {
