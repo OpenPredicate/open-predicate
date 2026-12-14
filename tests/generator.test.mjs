@@ -642,3 +642,120 @@ test("the CLI runs when invoked through a symlink, as npm installs a bin", () =>
   );
   assert.equal(quiet, "");
 });
+
+// ---------------------------------------------------------------------------
+// #62: defects found by porting the generator to Java
+// ---------------------------------------------------------------------------
+
+/** For every field, the capability document lists exactly what its constraint object accepts. */
+function assertCapabilitiesMatchSchema(schema, caps) {
+  for (const [path, field] of Object.entries(caps.fields)) {
+    const node = schema.properties[path];
+    const ref = node.$ref ?? node.anyOf.at(-1).$ref;
+    const constraint = schema.$defs[ref.replace("#/$defs/", "")];
+    assert.deepEqual(Object.keys(constraint.properties), field.operators, `mismatch on ${path}`);
+  }
+}
+
+test("an array whose element filter cannot be emitted does not advertise $some or $every", () => {
+  const resource = {
+    type: "object",
+    properties: {
+      rows: { type: "array", items: { type: "object", properties: { a: { type: "string" } } } },
+      empty: { type: "array", items: { type: "object", properties: { x: { "x-open-predicate": false, type: "string" } } } },
+    },
+  };
+  const { schema, capabilities: caps, warnings: w } = generateFilterSchema(resource, { maxDepth: 0 });
+  assertCapabilitiesMatchSchema(schema, caps);
+  assert.ok(!caps.fields.rows.operators.includes("$some"));
+  assert.ok(!caps.fields.empty.operators.includes("$every"));
+  // Tried once per field, so warned about once, and no second definition name reserved.
+  assert.equal(w.filter((m) => m.includes('"rows": --max-depth reached')).length, 1);
+  assert.ok(!Object.keys(schema.$defs).some((d) => d.endsWith("_elem2")));
+});
+
+test("an operator named in x-open-predicate that a field cannot take is neither emitted nor advertised", () => {
+  const resource = {
+    type: "object",
+    properties: {
+      n: { type: "integer", "x-open-predicate": { operators: ["$eq", "$some", "$hasAll"] } },
+      tags: { type: "array", items: { type: "object", properties: { k: { type: "string" } } },
+        "x-open-predicate": { operators: ["$hasAll", "$size"] } },
+      p: { type: "string", "x-open-predicate": { operators: ["$flags"] } },
+    },
+  };
+  const { schema, capabilities: caps, warnings: w } = generateFilterSchema(resource, { profiles: ["core", "collections", "regex"] });
+  assertCapabilitiesMatchSchema(schema, caps);
+  assert.deepEqual(caps.fields.n.operators, ["$eq"]);
+  assert.deepEqual(caps.fields.tags.operators, ["$size"]);
+  assert.ok(w.some((m) => m.includes('"n": x-open-predicate names "$some"')));
+  // $flags without $regex beside it cannot be used, so nothing is left of p.
+  assert.ok(!("p" in caps.fields));
+  assert.ok(!Object.hasOwn(schema.properties, "p"));
+  assert.ok(!Object.keys(schema.$defs).some((d) => d.endsWith("_p")), "the abandoned field's definitions are taken back");
+});
+
+test("a Filter-level or operand operator in x-open-predicate does not widen the grammar", () => {
+  const resource = {
+    type: "object",
+    properties: { n: { type: "integer", "x-open-predicate": { operators: ["$eq", "$and", "$field"] } } },
+  };
+  const { schema, capabilities: caps, warnings: w } = generateFilterSchema(resource, { profiles: ["core", "refs"] });
+  assert.deepEqual(caps.fields.n.operators, ["$eq"]);
+  assert.ok(w.some((m) => m.includes('names "$and", which is not an operator a field takes')));
+  assert.ok(w.some((m) => m.includes('names "$field", which is not an operator a field takes')));
+  const validateGenerated = makeAjv().compile(schema);
+  for (const filter of [{ n: { $and: 5 } }, { n: { $field: {} } }]) {
+    assert.equal(validateGrammar(filter), false, `the grammar rejects ${JSON.stringify(filter)}`);
+    assert.equal(validateGenerated(filter), false, `so must the generated schema: ${JSON.stringify(filter)}`);
+  }
+});
+
+test("a nullable type with an enum that leaves out null is not widened to accept null", () => {
+  const resource = {
+    type: "object",
+    properties: {
+      plain: { type: ["string", "null"], enum: ["a", "b"] },
+      described: { type: ["string", "null"], oneOf: [{ const: "a", description: "A" }, { const: "b", description: "B" }] },
+      withNull: { type: ["string", "null"], enum: ["a", null] },
+    },
+  };
+  const { schema, capabilities: caps } = generateFilterSchema(resource);
+  const v = makeAjv().compile(schema);
+  assert.equal(v({ plain: null }), false);
+  assert.equal(v({ described: null }), false);
+  assert.equal(v({ withNull: null }), true);
+  assert.ok(!caps.fields.plain.nullable && !caps.fields.plain.operators.includes("$isNull"));
+  assert.ok(caps.fields.withNull.nullable && caps.fields.withNull.operators.includes("$isNull"));
+  assert.deepEqual(schema.$defs[schema.properties.withNull.anyOf[0].$ref.replace("#/$defs/", "")].enum, ["a", null]);
+});
+
+test("a property named like an Object.prototype member is a field like any other", () => {
+  const resource = JSON.parse('{"type": "object", "properties": {"__proto__": {"type": "string"}, "constructor": {"type": "string"}}}');
+  const { schema, capabilities: caps, warnings: w } = generateFilterSchema(resource);
+  assert.ok(Object.hasOwn(schema.properties, "__proto__"));
+  assert.ok(Object.hasOwn(caps.fields, "__proto__"));
+  assert.ok(JSON.stringify(schema).includes('"__proto__":{'));
+  // (ajv itself treats an instance member named "__proto__" as additional even under a
+  // hand-written schema, so validation of such a filter is not checked here.)
+  assert.deepEqual(w, []);
+
+  const only = generateFilterSchema({ type: "object", properties: { a: { type: "string" } } }, { include: ["constructor"] });
+  assert.ok(only.warnings.some((m) => m.includes('--include names "constructor", which was not found')));
+  assert.throws(() => generateFilterSchema(pet, { limits: { constructor: 3 } }), /unknown limit "constructor"/);
+});
+
+test("loose option values are refused rather than reinterpreted", () => {
+  assert.throws(() => generateFilterSchema(pet, { descriptions: "" }), /--descriptions must be one of/);
+  assert.throws(() => resolveOptionsFromConfig({ maxDepth: true }), /--max-depth must be an integer/);
+  assert.throws(() => generateFilterSchema(pet, { maxDepth: true }), /--max-depth must be an integer/);
+  const draft3 = { type: "object", properties: { a: { type: "string", required: true } } };
+  assert.deepEqual(Object.keys(generateFilterSchema(draft3).capabilities.fields), ["a"]);
+});
+
+function resolveOptionsFromConfig(config) {
+  const dir = mkdtempSync(join(tmpdir(), "op-gen-"));
+  const file = join(dir, "config.json");
+  writeFileSync(file, JSON.stringify(config));
+  return resolveOptions({ config: file }, ["x.json"], repo);
+}
