@@ -55,7 +55,7 @@ An implementation SHOULD publish which profiles and fields it accepts. This spec
 
 ```json
 {
-  "queryLanguage": "https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json",
+  "queryLanguage": "https://openpredicate.tech/schema/v0.8.0/open-predicate-schema.json",
   "profiles": ["core", "strings", "ranges"],
   "fields": {
     "status": {
@@ -278,7 +278,11 @@ is identical to
 
 The same rule applies to sibling operators within one constraint object: `{"age": {"$gt": 18, "$ne": 30}}` is `age > 18 AND age <> 30`. Logical operators and field constraints MAY be siblings; all of them AND together.
 
-Because JSON object members are unordered and duplicate names are not interoperable, a field can appear at most once per object. Two constraints on the same field that cannot be merged into one object go in an explicit `$and`.
+**A field appears at most once per object.** JSON object members are unordered and a duplicate name is rejected (§2.3), so one object holds at most one constraint per field, and one constraint object holds each operator at most once. This is the rule a program adding a clause to an existing filter has to apply. To add a constraint on a field the object already constrains, it merges the two into one constraint object, normalising a shorthand to `$eq` first (§4.7). Where the two name the same operator, or either carries `$unknownAs`, it puts them in an explicit `$and` instead. `$unknownAs` resolves the whole object it sits in (§4.6), so merging would extend it to the other constraint:
+
+```json
+{ "$and": [ { "age": { "$gt": 18 } }, { "age": { "$gt": 65 } } ] }
+```
 
 ### 4.5 Evaluation order
 
@@ -315,6 +319,16 @@ For a record with no `age`, the first is TRUE — the negation yields UNKNOWN, w
 
 `$unknownAs` is a no-op wherever UNKNOWN is unreachable — on `$exists`, which is total (§4.2). Implementations MUST accept it there rather than rejecting it, so that a generated schema need not special-case the field; it simply changes nothing. A generator MAY omit it from a field that can be neither absent nor null, for the same reason it omits `$exists` and `$isNull` there.
 
+### 4.7 The scalar shorthand and the canonical form
+
+A constraint is either a constraint object or a scalar: a string, a number, a boolean or `null`. A scalar is shorthand for equality, so `{"status": "open"}` is exactly `{"status": {"$eq": "open"}}`. Arrays and objects are excluded, so that `{"tags": ["a", "b"]}` cannot be read as either `$eq` or `$in`. Write the operator you mean.
+
+**The JSON type decides the form.** An object is a constraint object, and is valid or invalid as one. Anything else is a scalar. `{"address": {"city": "Athens"}}` is therefore a constraint object whose member `city` is not an operator, and is rejected with `malformed-query`. It is never an equality on an object value, which is written `{"address": {"$eq": {"city": "Athens"}}}`. The schema routes `Constraint` by type in the same way, so a validator reports the error of the form the value has, and not of both.
+
+**The shorthand is normalised before evaluation.** Normalising a filter replaces every scalar constraint with a constraint object holding `$eq` and that scalar: at the record's level, inside `$and`, `$or`, `$nor` and `$not`, and inside the filter of a `$some` or `$every`. §5 defines the operators over the normalised filter, and nothing in this specification gives the two forms different meanings. A component that inspects a filter instead of evaluating it MUST normalise it first, or treat both forms as the same constraint. Examples are an authorization check that a filter pins `tenantId` to one value, a cache key, and a query planner. A `pointer` (§8) locates a clause in the filter as the client wrote it, not in its normalised form.
+
+**The constraint object form is canonical.** A filter written by a program SHOULD use the constraint object form throughout: a client library, a query builder, or a model writing a tool's argument. A filter written by hand MAY use the shorthand, and an implementation MUST accept both. An implementation that returns a filter it has rewritten, such as one it echoes back or records, SHOULD return the canonical form. One target form spares a generator a choice that changes nothing. It also lets a program that merges clauses (§4.4) work on one shape.
+
 ## 5. Operator semantics
 
 Throughout, *the value* means the value the field path resolved to (§3.4). Unless stated otherwise, an operator applied to a path that resolved to nothing yields UNKNOWN.
@@ -327,7 +341,7 @@ A value of a **different JSON type is unequal, not unknown**: `$eq` is FALSE and
 
 `$eq: null` is TRUE when the value is `null` — it is the one comparison for which `null` is an operand rather than a cause of UNKNOWN. `$ne` is the negation of `$eq` under three-valued logic, so `{"a": {"$ne": 1}}` is UNKNOWN when `a` is absent. Add `$unknownAs: true` (§4.6) to match those records.
 
-The scalar shorthand `{"status": "open"}` is exactly `{"status": {"$eq": "open"}}`. It is available for strings, numbers, booleans and `null`. Arrays and objects are excluded so that `{"tags": ["a", "b"]}` cannot be read as either `$eq` or `$in`; write the operator you mean.
+The scalar shorthand `{"status": "open"}` is `$eq` written without its operator. §4.7 defines it, and this section is stated over the normalised form.
 
 ### 5.2 Ordering — `$gt`, `$gte`, `$lt`, `$lte`
 
@@ -573,7 +587,7 @@ A server MUST report the first error it finds rather than partially evaluating, 
 
 ## 9. Versioning
 
-The schema's `$id` carries the version: `https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json`. Each release is published at its own URL under that namespace and, once published, is immutable. Consumers pin by `$id`.
+The schema's `$id` carries the version: `https://openpredicate.tech/schema/v0.8.0/open-predicate-schema.json`. Each release is published at its own URL under that namespace and, once published, is immutable. Consumers pin by `$id`.
 
 - **Patch** — documentation and description text only.
 - **Minor** — new optional operators or profiles. A filter valid under `v0.N` stays valid under `v0.N+1`.

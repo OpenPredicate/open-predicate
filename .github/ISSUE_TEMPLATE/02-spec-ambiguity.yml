@@ -52,6 +52,6 @@ body:
     id: version
     attributes:
       label: Grammar version
-      placeholder: "v0.4.0 (schema $id), release 0.6.0"
+      placeholder: "v0.8.0 (schema $id), release 0.8.0"
     validations:
       required: true

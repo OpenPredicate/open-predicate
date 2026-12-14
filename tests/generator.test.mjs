@@ -230,9 +230,9 @@ const REJECTED = [
   // Each is well-formed OpenPredicate — the published grammar accepts all three — and each
   // fails as an empty result set rather than an error. Typing them per field is
   // what turns them into a 400.
-  ["value outside a closed domain", { status: "Available" }, "anyOf"],
+  ["value outside a closed domain", { status: "Available" }, "const"],
   ["$in used as array membership", { tags: { $in: ["urgent"] } }, "additionalProperties"],
-  ["wrong operand type for an ordered field", { born: { $gte: 2020 } }, "anyOf"],
+  ["wrong operand type for an ordered field", { born: { $gte: 2020 } }, "type"],
   // Field-set and operator-set narrowing.
   ["unknown field", { birthDate: "2020-01-01" }, "additionalProperties"],
   ["unknown field nested in $or", { $or: [{ status: "sold" }, { nickname: "Rex" }] }, "additionalProperties"],
@@ -242,10 +242,20 @@ const REJECTED = [
   ["pattern matching on a closed domain", { species: { $like: "ca%" } }, "additionalProperties"],
   ["$exists on an always-present field", { status: { $exists: true } }, "additionalProperties"],
   ["$isNull on a non-nullable field", { name: { $isNull: true } }, "additionalProperties"],
-  ["numeric bound outside the field's range", { weightKg: 500 }, "anyOf"],
+  ["numeric bound outside the field's range", { weightKg: 500 }, "maximum"],
   ["unknown path inside $some", { vaccinations: { $some: { brand: "x" } } }, "additionalProperties"],
   ["$unknownAs on a field that can never be UNKNOWN", { name: { $eq: "Fido", $unknownAs: true } }, "additionalProperties"],
 ];
+
+// A scalar field takes the shorthand or a constraint object, told apart by type (SPEC §4.7).
+// The error comes from the branch the value's type selects, and from that one only.
+test("a rejected constraint is reported against the branch its type selects", () => {
+  assert.equal(validate({ status: { $foo: 1 } }), false);
+  assert.ok(validate.errors.some((e) => e.keyword === "additionalProperties" && e.instancePath === "/status"));
+  assert.ok(!validate.errors.some((e) => e.keyword === "type" || e.keyword === "const"), "an object was also reported as a bad scalar");
+  assert.equal(validate({ weightKg: 500 }), false);
+  assert.deepEqual([...new Set(validate.errors.map((e) => e.keyword))].sort(), ["if", "maximum"]);
+});
 
 for (const [name, filter, keyword] of REJECTED) {
   test(`rejects: ${name}`, () => {
@@ -351,7 +361,7 @@ test("an untyped property is skipped with a warning rather than guessed at", () 
  * entry `within` an array, the member's inside that array's element filter (SPEC §3.5).
  */
 function constraintFor(schema, caps, name) {
-  const deref = (node) => schema.$defs[(node.$ref ?? node.anyOf.at(-1).$ref).replace("#/$defs/", "")];
+  const deref = (node) => schema.$defs[(node.then ?? node).$ref.replace("#/$defs/", "")];
   const within = caps.fields[name].within;
   if (within === undefined) return deref(schema.properties[name]);
   const array = constraintFor(schema, caps, within);
@@ -403,7 +413,7 @@ test("$unknownAs is emitted only where UNKNOWN is reachable", () => {
   // nothing, so the modifier would be a constant.
   const { schema } = generateFilterSchema(pet);
   const constraintFor = (path) => {
-    const branches = schema.properties[path]?.anyOf ?? [schema.properties[path]];
+    const branches = [schema.properties[path]?.then ?? schema.properties[path]];
     const ref = branches.map((b) => b?.$ref).find((r) => r?.includes("/C_"));
     assert.ok(ref, `no constraint object emitted for "${path}"`);
     return schema.$defs[ref.replace("#/$defs/", "")];
@@ -426,7 +436,7 @@ test("$unknownAs is emitted only where UNKNOWN is reachable", () => {
 /** The constraint object one path resolves to, whichever form the property takes. */
 function constraintOf(schema, path) {
   const node = schema.properties[path];
-  const ref = node.$ref ?? node.anyOf.at(-1).$ref;
+  const ref = (node.then ?? node).$ref;
   return schema.$defs[ref.replace("#/$defs/", "")];
 }
 
@@ -502,7 +512,7 @@ test("the capability document claims only the profiles offered in full", () => {
 test("--no-shorthand gives scalars the object-only form", () => {
   const { schema } = generateFilterSchema(pet, { shorthand: false });
   assert.deepEqual(schema.properties.status, { $ref: "#/$defs/C_status" });
-  assert.ok(!("anyOf" in schema.properties.status));
+  assert.ok(!("if" in schema.properties.status));
   // The root description teaches the rules a reader would otherwise get wrong.
   // Leaving the shorthand among them would advertise a form this schema rejects.
   assert.ok(!schema.description.includes("bare scalar"));
@@ -735,7 +745,7 @@ test("a nullable type with an enum that leaves out null is not widened to accept
   assert.equal(v({ withNull: null }), true);
   assert.ok(!caps.fields.plain.nullable && !caps.fields.plain.operators.includes("$isNull"));
   assert.ok(caps.fields.withNull.nullable && caps.fields.withNull.operators.includes("$isNull"));
-  assert.deepEqual(schema.$defs[schema.properties.withNull.anyOf[0].$ref.replace("#/$defs/", "")].enum, ["a", null]);
+  assert.deepEqual(schema.$defs[schema.properties.withNull.else.$ref.replace("#/$defs/", "")].enum, ["a", null]);
 });
 
 test("a property named like an Object.prototype member is a field like any other", () => {
