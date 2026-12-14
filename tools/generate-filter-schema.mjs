@@ -158,7 +158,10 @@ function flatten(node, deref, trail) {
     const b = flatten(branch, deref, new Set(trail));
     if (!b || typeof b !== "object") continue;
     merged.properties = { ...(b.properties ?? {}), ...(merged.properties ?? {}) };
-    if (b.required) merged.required = [...new Set([...(b.required ?? []), ...(merged.required ?? [])])];
+    // Only an array names required members; draft 3's "required": true does not.
+    if (Array.isArray(b.required)) {
+      merged.required = [...new Set([...b.required, ...(Array.isArray(merged.required) ? merged.required : [])])];
+    }
     for (const k of ["type", "items", "description", "title", ...DOMAIN_KEYWORDS]) {
       if (merged[k] === undefined && b[k] !== undefined) merged[k] = b[k];
     }
@@ -199,7 +202,10 @@ const SCALARS = new Set(["string", "number", "integer", "boolean"]);
 
 function classify(schema) {
   const types = typesOf(schema);
-  const nullable = types.includes("null");
+  // A closed domain that leaves null out cannot hold null, whatever "type" says:
+  // both keywords must hold, and null fails the enum.
+  const consts = domainValues(schema);
+  const nullable = types.includes("null") && (consts === null || consts.includes(null));
   const nonNull = types.filter((t) => t !== "null");
   if (nonNull.length === 0) return { kind: "unknown", nullable, types: nonNull };
   if (nonNull.length === 1 && nonNull[0] === "array") return { kind: "array", nullable, types: nonNull };
@@ -215,6 +221,15 @@ function classify(schema) {
 function escapeKey(key) {
   const escaped = key.replace(/([.[\]\\])/g, "\\$1");
   return escaped.startsWith("$") ? `$${escaped}` : escaped;
+}
+
+/**
+ * obj[key] = value, as an own property even for a key like "__proto__", which
+ * plain assignment would turn into a prototype change. Field paths are the
+ * resource's property names, and any string is one.
+ */
+function setOwn(obj, key, value) {
+  Object.defineProperty(obj, key, { value, enumerable: true, writable: true, configurable: true });
 }
 
 function globToRegExp(glob) {
@@ -239,7 +254,8 @@ function collectFields(node, ctx, state) {
   function walk(schemaNode, prefix, alwaysPresent, depth, trail) {
     const schema = flatten(schemaNode, ctx.deref, trail);
     if (!schema || typeof schema !== "object" || !schema.properties) return;
-    const required = new Set(schema.required ?? []);
+    // Draft 3 wrote "required": true on the property; only an array names members.
+    const required = new Set(Array.isArray(schema.required) ? schema.required : []);
 
     for (const [name, rawProp] of Object.entries(schema.properties)) {
       const branchTrail = new Set(trail);
@@ -292,7 +308,17 @@ function collectFields(node, ctx, state) {
 
 function operatorsFor(field, ctx) {
   if (Array.isArray(field.ext?.operators)) {
-    return field.ext.operators.filter((op) => ctx.enabled.has(op));
+    // Only an operator of the constraint object can stand on a field. $and is a
+    // Filter's, and $field and $literal are operands; emitted here they would get
+    // an operand schema the grammar never gave them, which accepts anything, and
+    // a generated schema may only ever be narrower than the grammar.
+    const fieldLevel = ctx.grammar.$defs.ConstraintObject.properties;
+    return field.ext.operators.filter((op) => {
+      if (!ctx.enabled.has(op)) return false;
+      if (Object.hasOwn(fieldLevel, op)) return true;
+      ctx.warn(`"${field.path}": x-open-predicate names "${op}", which is not an operator a field takes; omitted.`);
+      return false;
+    });
   }
 
   const ops = [];
@@ -396,16 +422,14 @@ function strictValue(schema, info) {
     // to put it. README §"Exposing search to an agent", step 2.
     if (types.length) value.type = types.length === 1 ? types[0] : types;
     value.anyOf = union.map((b) => ({ const: b.const, ...(b.description ? { description: b.description } : {}) }));
-    if (info.nullable) value.anyOf.push({ const: null });
     return value;
   }
 
   if (types.length) value.type = types.length === 1 ? types[0] : types;
+  // A nullable closed domain already lists null (classify), so the domain is
+  // carried as written, never widened.
   for (const k of DOMAIN_KEYWORDS) {
     if (schema[k] !== undefined) value[k] = schema[k];
-  }
-  if (consts && info?.nullable && Array.isArray(value.enum) && !value.enum.includes(null)) {
-    value.enum = [...value.enum, null];
   }
   return value;
 }
@@ -492,7 +516,7 @@ function dependencyRules(ctx, props) {
   for (const keyword of ["dependentSchemas", "dependentRequired"]) {
     const kept = {};
     for (const [trigger, rule] of Object.entries(source[keyword] ?? {})) {
-      if (trigger in props) kept[trigger] = Array.isArray(rule) ? [...rule] : constraining(rule);
+      if (Object.hasOwn(props, trigger)) kept[trigger] = Array.isArray(rule) ? [...rule] : constraining(rule);
     }
     if (Object.keys(kept).length > 0) rules[keyword] = kept;
   }
@@ -509,6 +533,7 @@ function emitConstraint(ctx, field, prefix) {
 
   const name = defName(ctx, `${prefix}C_`, field.nameHint ?? field.path);
   const props = {};
+  const defsBefore = new Set(Object.keys(ctx.defs));
 
   const hint = field.nameHint ?? field.path;
   const valueRef = () => {
@@ -560,15 +585,19 @@ function emitConstraint(ctx, field, prefix) {
         props[op] = annotate(ctx, op, { type: "array", minItems: 2, maxItems: 2, items: orderedRef() });
         break;
       case "$hasAll":
-        props[op] = annotate(ctx, op, setOf(itemRef()));
+        // Element membership needs elements that are scalars.
+        if (field.kind === "array" && field.itemInfo?.kind === "scalar") props[op] = annotate(ctx, op, setOf(itemRef()));
         break;
       case "$size":
         props[op] = annotate(ctx, op, emitSizeDef(ctx));
         break;
       case "$some": case "$every": {
         // Both quantifiers take the same element condition, so the subschema is
-        // emitted once and referenced twice.
-        field.elementTarget ??= emitQuantifierTarget(ctx, field, prefix);
+        // emitted once and referenced twice, and a failure is not tried (and
+        // warned about) a second time.
+        if (field.elementTarget === undefined) {
+          field.elementTarget = field.kind === "array" ? emitQuantifierTarget(ctx, field, prefix) : null;
+        }
         if (field.elementTarget) props[op] = annotate(ctx, op, field.elementTarget);
         break;
       }
@@ -586,6 +615,28 @@ function emitConstraint(ctx, field, prefix) {
         props[op] = annotate(ctx, op, shape);
       }
     }
+  }
+
+  // A dependency that did not survive takes its dependent with it ($flags
+  // without $regex), as selectOperators does for the whole operator set.
+  for (const [trigger, requires] of Object.entries(ctx.grammar.$defs.ConstraintObject.dependentRequired ?? {})) {
+    if (Object.hasOwn(props, trigger) && !requires.every((op) => Object.hasOwn(props, op))) delete props[trigger];
+  }
+  // What the capability document lists is what this constraint object accepts
+  // (§2.2: its operators are authoritative). An operator that could not be
+  // emitted here is said out loud when the resource schema asked for it.
+  const offered = Object.keys(props);
+  if (Array.isArray(field.ext?.operators)) {
+    for (const op of ops) {
+      if (!offered.includes(op)) ctx.warn(`"${field.path}": x-open-predicate names "${op}", which this field cannot take; omitted.`);
+    }
+  }
+  if (offered.length === 0 || (offered.length === 1 && offered[0] === "$not")) {
+    // Nothing left to constrain the field with: leave it out, and take back the
+    // definitions made for it.
+    for (const def of Object.keys(ctx.defs)) if (!defsBefore.has(def)) delete ctx.defs[def];
+    ctx.warn(`"${field.path}": no operator could be emitted; the field is not queryable.`);
+    return null;
   }
 
   if (negName) {
@@ -615,7 +666,7 @@ function emitConstraint(ctx, field, prefix) {
 
   ctx.defs[name] = constraint;
   field.constraintDef = name;
-  field.operators = ops;
+  field.operators = offered;
 
   // Scalars keep the shorthand: {"status": "open"} is {"status": {"$eq": "open"}}.
   // --no-shorthand gives them the object-only form arrays and objects already
@@ -681,7 +732,7 @@ function emitFilter(ctx, node, name, state) {
   for (const field of fields) {
     const ref = emitConstraint(ctx, field, prefix);
     if (!ref) continue;
-    fieldProps[field.path] = ref;
+    setOwn(fieldProps, field.path, ref);
     emitted.push(field);
   }
   if (emitted.length === 0) {
@@ -794,7 +845,7 @@ function pruneToIncluded(ctx) {
     }
   }
   for (const path of ctx.opts.include) {
-    if (!(path in ctx.rootFilter.properties)) ctx.warn(`--include names "${path}", which was not found.`);
+    if (!Object.hasOwn(ctx.rootFilter.properties, path)) ctx.warn(`--include names "${path}", which was not found.`);
   }
   ctx.rootFields = ctx.rootFields.filter((f) => keep.has(f.path));
 }
@@ -815,7 +866,7 @@ function buildCapabilities(ctx, options) {
     }
     if (field.schema.description) entry.description = field.schema.description;
     if (field.info.nullable) entry.nullable = true;
-    fields[field.path] = entry;
+    setOwn(fields, field.path, entry);
   }
   return {
     queryLanguage: ctx.grammar.$id,
@@ -908,7 +959,7 @@ function selectOperators(grammar, profiles, options, warn) {
 function resolveLimits(options, warn) {
   const given = options.limits ?? {};
   for (const [key, value] of Object.entries(given)) {
-    if (!(key in DEFAULT_LIMITS)) {
+    if (!Object.hasOwn(DEFAULT_LIMITS, key)) {
       throw new Error(`unknown limit "${key}"; --limits takes ${Object.keys(DEFAULT_LIMITS).join(", ")}`);
     }
     if (!Number.isInteger(value) || value < 1) {
@@ -930,7 +981,8 @@ function prepare(resource, options) {
   const profiles = options.profiles ?? DEFAULT_PROFILES;
 
   const modes = ["all", "brief", "none"];
-  if (options.descriptions && !modes.includes(options.descriptions)) {
+  // Unset is undefined or null (a config's "descriptions": null); anything else must be a mode.
+  if (options.descriptions != null && !modes.includes(options.descriptions)) {
     throw new Error(`--descriptions must be one of ${modes.join(", ")}`);
   }
 
@@ -943,6 +995,9 @@ function prepare(resource, options) {
   if (options.maxFilterDepth !== undefined
       && (!Number.isInteger(options.maxFilterDepth) || options.maxFilterDepth < 1)) {
     throw new Error(`--max-filter-depth must be an integer of 1 or more, got ${JSON.stringify(options.maxFilterDepth)}`);
+  }
+  if (options.maxDepth !== undefined && (!Number.isInteger(options.maxDepth) || options.maxDepth < 0)) {
+    throw new Error(`--max-depth must be an integer of 0 or more, got ${JSON.stringify(options.maxDepth)}`);
   }
 
   const warnings = [];
@@ -1068,7 +1123,9 @@ export function resolveOptions(values, positionals, cwd = process.cwd()) {
   };
   const integer = (v, flag, min) => {
     if (v === undefined) return undefined;
-    const n = Number(v);
+    // A flag is a string and a config value a number. Number() would also take
+    // true as 1 and "" as 0, so anything else is refused before it is converted.
+    const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
     if (!Number.isInteger(n) || n < min) {
       throw new Error(`${flag} must be an integer of ${min} or more, got ${JSON.stringify(v)}`);
     }

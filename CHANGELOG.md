@@ -87,6 +87,30 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ### Fixed
 
+- **The generator: defects found by porting it to Java**
+  ([#62](https://github.com/OpenPredicate/open-predicate/issues/62)). Each changes the output only
+  for the resource schemas it names; `examples/pet.filter.json` and `pet.capabilities.json` are
+  unchanged.
+  - **The capability document lists only the operators the schema accepts.** §2.2 makes
+    `operators` authoritative, but `$some` and `$every` stayed listed on an array whose element
+    filter couldn't be emitted (`--max-depth` reached, or no queryable element fields), and an
+    operator `x-open-predicate` named on a field that can't take it (`$some` on a scalar) was
+    listed and never emitted. Such an operator is now omitted from both, with a warning. So is
+    `$flags` without `$regex` beside it, and a field left with nothing to offer is left out.
+    `$hasAll` is emitted only on an array of scalars; on anything else it took any operand.
+  - **A generated schema no longer widens the grammar.** `x-open-predicate.operators` naming a
+    Filter-level operator or an operand (`$and`, `$field`) gave the field a member that accepted
+    any value, so `{"n": {"$and": 5}}` passed. Only the constraint object's operators are taken now.
+  - **A nullable enum is not widened.** For `type: ["string", "null"], enum: ["a", "b"]`, the
+    generator added `null` to the operand's enum, though the resource schema's enum can't hold it.
+    A closed domain that leaves out null is now not nullable: no `null` operand, no `$isNull`, and
+    no `nullable` in the capability document.
+  - **Smaller ones.** A failed element filter is tried, and warned about, once rather than twice. A
+    property named `__proto__` is a field like any other, `--include constructor` warns that it
+    wasn't found, and `--limits '{"constructor": 3}'` is refused. `descriptions: ""`, a config's
+    `maxDepth: true` and a non-integer `maxDepth` in the JS API are refused rather than read as
+    `none`, 1 and anything. A draft-3 `required: true` no longer throws.
+
 - **The reference compiler threw on `$in` with an array member.** It handed the array to SQLite as
   a parameter, and the driver threw `TypeError` instead of the compiler answering. It now rejects the
   member with `unsupported-operator`, as `$eq` already did for an array operand. Vector `s03`
