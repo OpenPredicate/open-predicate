@@ -1,7 +1,7 @@
 {
   "$schema": "./vectors.schema.json",
   "profile": "core",
-  "grammar": "0.4.0",
+  "grammar": "0.8.0",
   "records": [
     {"id":"p01","name":"Ada","species":"cat","status":"available","born":"2020-03-01","weightKg":4.2,"neutered":true,"microchip":"CHIP-001","tags":["calm","indoor"],"notes":"quiet","shelter":{"name":"North Shelter","city":"Athens","capacity":40},"vaccinations":[{"vaccine":"rabies","administeredAt":"2024-01-10T09:00:00Z","boosterDue":"2025-01-10"}],"priceCents":12000,"costCents":8000},
     {"id":"p02","name":"bruno","species":"dog","status":"available","born":"2018-07-15","weightKg":22.5,"neutered":false,"microchip":null,"tags":["loud","outdoor","trained"],"notes":3,"shelter":{"name":"South Shelter","city":"Patras","capacity":12},"vaccinations":[{"vaccine":"distemper","administeredAt":"2023-05-02T12:00:00Z"},{"vaccine":"rabies","administeredAt":"2024-06-01T08:30:00Z","boosterDue":"2025-06-01"}],"priceCents":9000,"costCents":9500},

@@ -158,7 +158,7 @@ function problemFromAjv(errors) {
   }
 
   // Everything else is an operand the field's domain does not admit. The outer
-  // anyOf/type errors only restate a failure that happened further in, so the
+  // anyOf/if/type errors only restate a failure that happened further in, so the
   // deepest location is the one worth reporting — and where the domain is
   // closed, ajv has already listed the values it would have accepted.
   const deepest = errors.reduce((a, b) => (b.instancePath.length > a.instancePath.length ? b : a));
@@ -175,7 +175,7 @@ function problemFromAjv(errors) {
   ];
   const detail = allowed.length
     ? `${at || "the filter"} must be one of: ${allowed.map((v) => JSON.stringify(v)).join(", ")}.`
-    : `${at || "the filter"} ${(here_.find((e) => e.keyword !== "anyOf") ?? deepest).message}.`;
+    : `${at || "the filter"} ${(here_.find((e) => e.keyword !== "anyOf" && e.keyword !== "if") ?? deepest).message}.`;
   return { type: "invalid-operand", title: "Invalid operand", detail, pointer: `/filter${at}` };
 }
 

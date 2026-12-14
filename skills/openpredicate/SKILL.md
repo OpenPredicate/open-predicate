@@ -3,8 +3,8 @@ name: openpredicate
 description: Add or change a search or filter endpoint (POST /…/search, or the HTTP QUERY method) or an MCP search tool using OpenPredicate, a JSON filter language described by one JSON Schema. Use when an API needs filtering or search, when an MCP tool should take a filter, when generating a filter schema from a resource's JSON Schema, or when implementing or testing an OpenPredicate evaluator.
 license: MIT
 metadata:
-  grammar: "0.4.0"
-  schema: https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json
+  grammar: "0.8.0"
+  schema: https://openpredicate.tech/schema/v0.8.0/open-predicate-schema.json
   spec: https://openpredicate.tech/llms.txt
 ---
 
@@ -21,7 +21,7 @@ for the evaluator. Do not tell anyone it makes models write better queries. The 
 that, and the evidence does not support it.
 
 **The specification is the authority, not this file.** This skill was written against grammar
-0.4.0. Read the section a step cites when you are unsure, from
+0.8.0. Read the section a step cites when you are unsure, from
 https://openpredicate.tech/llms-full.txt or `SPEC.md` in the installed package, rather than working
 from memory. If the project pins a newer grammar, follow that version's specification.
 

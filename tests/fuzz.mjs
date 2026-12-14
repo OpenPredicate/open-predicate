@@ -82,6 +82,10 @@ export function sampler(schema, seed, { maxDepth = 4 } = {}) {
       const { anyOf, ...rest } = s;
       return sample({ ...rest, ...deref(pick(anyOf)) }, depth);
     }
+    if (s.if && (s.then || s.else)) {
+      const { if: _if, then: whenObject, else: otherwise, ...rest } = s;
+      return sample({ ...rest, ...deref(pick([whenObject, otherwise].filter(Boolean))) }, depth);
+    }
 
     const types = Array.isArray(s.type) ? s.type : s.type ? [s.type] : ["object"];
     const type = pick(types);

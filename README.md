@@ -32,7 +32,7 @@ One schema, two integration points, because JSON Schema is what both already spe
 - **Generator** — [`tools/generate-filter-schema.mjs`](./tools/generate-filter-schema.mjs) — turns a resource's JSON Schema, plus the slice of the language you can serve, into a per-field filter schema
 - **Compared with GraphQL** — [`COMPARISON.md`](./COMPARISON.md) — what this overlaps with, what it does not, and what a JSON-Schema-native alternative would still need
 - **Stewardship** — the [OpenPredicate](https://openpredicate.tech) organisation — see [About OpenPredicate](#about-openpredicate)
-- **Version** — `0.7.0`. The schema's `$id` still names `v0.4.0`: the `$id` tracks the grammar, and no release since has touched it. See [`CHANGELOG.md`](./CHANGELOG.md) for this release, and [`decisions/0001`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0001-array-quantifiers-and-unknown-handling.md) for the v0.4.0 migration.
+- **Version** — `0.7.0`, whose schema `$id` names `v0.4.0`: the `$id` tracks the grammar, and no release from 0.4.0 to 0.7.0 touched it. The next release moves it to `v0.8.0`, which accepts the same filters ([`decisions/0009`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0009-constraint-is-routed-by-type.md)). See [`CHANGELOG.md`](./CHANGELOG.md) for this release, and [`decisions/0001`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0001-array-quantifiers-and-unknown-handling.md) for the v0.4.0 migration.
 
 > **Pre-1.0, and installable.** The name is settled — *OpenPredicate*, stewarded by the [OpenPredicate](https://openpredicate.tech) organisation, with the repository, both package names, the schema `$id` and the problem-type URIs all derived from it — the package is on npm as [`@open-predicate/open-predicate`](https://www.npmjs.com/package/@open-predicate/open-predicate), and the schema is **served at its `$id`** — so `$ref` it by URL, or from a packaged copy, whichever suits. One thing is still provisional: the grammar may still break before 1.0, with each break recorded in [`CHANGELOG.md`](./CHANGELOG.md). See [Status](#status) for what is reachable today.
 
@@ -53,7 +53,7 @@ Confining the schema to the *predicate* — no projection, ordering or paginatio
 ```
 is `department = 'sales' AND age >= 18`. That holds for operators on one field too — `{"age": {"$gt": 18, "$ne": 30}}` is a single valid constraint.
 
-**A bare scalar means equality.** `{"status": "open"}` is shorthand for `{"status": {"$eq": "open"}}`. The shorthand covers strings, numbers, booleans and `null` only; arrays and objects must use an explicit operator, so `{"tags": ["a"]}` can never be misread as either `$eq` or `$in`.
+**A bare scalar means equality.** `{"status": "open"}` is shorthand for `{"status": {"$eq": "open"}}`. The shorthand covers strings, numbers, booleans and `null` only; arrays and objects must use an explicit operator, so `{"tags": ["a"]}` can never be misread as either `$eq` or `$in`. The shorthand is for people. A filter written by a program — a client library, a query builder, a model writing a tool call — SHOULD use the explicit form, which is the canonical one ([SPEC §4.7](./SPEC.md#47-the-scalar-shorthand-and-the-canonical-form)).
 
 ## Operator reference
 
@@ -192,7 +192,7 @@ paths:
 components:
   schemas:
     Filter:
-      $ref: 'https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json'
+      $ref: 'https://openpredicate.tech/schema/v0.8.0/open-predicate-schema.json'
     PetSearchRequest:
       type: object
       required: [filter]
@@ -236,7 +236,7 @@ Both work, and they trade off differently:
 
 | | Absolute `$id` URL | Bundled copy |
 | --- | --- | --- |
-| `$ref` | `https://…/v0.4.0/open-predicate-schema.json` | `./schemas/open-predicate-schema.json` |
+| `$ref` | `https://…/v0.8.0/open-predicate-schema.json` | `./schemas/open-predicate-schema.json` |
 | Where the copy comes from | resolved at use | `npm i @open-predicate/open-predicate`, or `curl` from raw GitHub |
 | Upgrades | change one URL | re-vendor the file |
 | Tooling | needs a resolver that fetches remote refs | works everywhere |
@@ -536,7 +536,7 @@ experiments/intent-to-filter/  an exercise: put the same question to six interfa
 
 | What the README says | Reality today |
 | --- | --- |
-| `$id` / `$ref` — `https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json` | **Served**, as `application/schema+json`, with `Access-Control-Allow-Origin: *` and immutable caching, byte-identical to the copy in this repository. `$ref` it directly, as [Using it from OpenAPI](#using-it-from-openapi) and the capability document examples do. |
+| `$id` / `$ref` — `https://openpredicate.tech/schema/v0.8.0/open-predicate-schema.json` | **Served**, as `application/schema+json`, with `Access-Control-Allow-Origin: *` and immutable caching, byte-identical to the copy in this repository. `$ref` it directly, as [Using it from OpenAPI](#using-it-from-openapi) and the capability document examples do. |
 | [`@open-predicate/open-predicate`](https://www.npmjs.com/package/@open-predicate/open-predicate) on npmjs.com | **Published**, from `v0.6.0` on. Public, no credential needed to install. |
 | `@openpredicate/open-predicate` on GitHub Packages | **Published**, from `0.6.1` on — the first copy went up with that release. Installing from it needs an `.npmrc` and a token even though it is public, so npmjs.com is the easier path. |
 | The version line at the top, and the version inside the `$id` | May lag the latest tag. `CHANGELOG.md` is authoritative. |
@@ -545,7 +545,7 @@ experiments/intent-to-filter/  an exercise: put the same question to six interfa
 **The `$id` resolves.** The schema is served from the URL that identifies it, so the workflow the OpenAPI sections describe is a description of today rather than an intended end state:
 
 ```bash
-curl -sI https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json
+curl -sI https://openpredicate.tech/schema/v0.8.0/open-predicate-schema.json
 # content-type: application/schema+json; charset=utf-8
 # access-control-allow-origin: *
 # cache-control: public,max-age=31536000,immutable

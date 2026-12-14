@@ -122,7 +122,7 @@ components:
     # A relative $ref keeps this example self-contained and lets CI verify that
     # the document resolves. In a published API you would instead point at the
     # absolute, versioned $id:
-    #   $ref: 'https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json'
+    #   $ref: 'https://openpredicate.tech/schema/v0.8.0/open-predicate-schema.json'
     Filter:
       $ref: '../open-predicate-schema.json'
 

@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json",
+  "$id": "https://openpredicate.tech/schema/v0.8.0/open-predicate-schema.json",
   "title": "OpenPredicate — Filter",
   "description": "A JSON-encoded, SQL-flavoured predicate language for describing the request body of search operations (POST /…/search and QUERY /…). Everything needed to write a correct filter is described here, operator by operator, so one grammar can be shared by every search endpoint in an API: reference this schema from an OpenAPI document, or inline it as the input schema of a search tool. Normative semantics are defined in SPEC.md.",
-  "$comment": "Version 0.4.0. See https://github.com/OpenPredicate/open-predicate",
+  "$comment": "Version 0.8.0. See https://github.com/OpenPredicate/open-predicate",
 
   "$ref": "#/$defs/Filter",
 
@@ -90,11 +90,11 @@
 
     "Constraint": {
       "title": "Constraint",
-      "description": "The condition applied to one field. Either a scalar shorthand — {\"status\": \"open\"} is exactly {\"status\": {\"$eq\": \"open\"}} — or an object of operators. Arrays and objects are deliberately excluded from the shorthand so that {\"tags\": [\"a\"]} can never be read ambiguously as either $eq or $in.",
-      "anyOf": [
-        { "$ref": "#/$defs/ScalarOrNull" },
-        { "$ref": "#/$defs/ConstraintObject" }
-      ]
+      "description": "The condition applied to one field. Either a scalar shorthand — {\"status\": \"open\"} is exactly {\"status\": {\"$eq\": \"open\"}} — or an object of operators. Arrays and objects are deliberately excluded from the shorthand so that {\"tags\": [\"a\"]} can never be read ambiguously as either $eq or $in. The shorthand is normalised to the object form before evaluation, and the object form is canonical: a filter written by a program SHOULD use it. See SPEC.md §4.7.",
+      "$comment": "if/then/else rather than anyOf: the two branches are disjoint by type, so the accepted set is the same, but a validator reports only the branch the value's type selects. An object that is not a valid constraint object is reported as one, and anything else as a scalar of the wrong type. See SPEC.md §4.7.",
+      "if": { "type": "object" },
+      "then": { "$ref": "#/$defs/ConstraintObject" },
+      "else": { "$ref": "#/$defs/ScalarOrNull" }
     },
 
     "ConstraintObject": {
