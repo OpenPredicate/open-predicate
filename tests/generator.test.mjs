@@ -747,6 +747,7 @@ test("a property named like an Object.prototype member is a field like any other
 
 test("loose option values are refused rather than reinterpreted", () => {
   assert.throws(() => generateFilterSchema(pet, { descriptions: "" }), /--descriptions must be one of/);
+  assert.doesNotThrow(() => generateFilterSchema(pet, { descriptions: null }));
   assert.throws(() => resolveOptionsFromConfig({ maxDepth: true }), /--max-depth must be an integer/);
   assert.throws(() => generateFilterSchema(pet, { maxDepth: true }), /--max-depth must be an integer/);
   const draft3 = { type: "object", properties: { a: { type: "string", required: true } } };

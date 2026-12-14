@@ -981,7 +981,8 @@ function prepare(resource, options) {
   const profiles = options.profiles ?? DEFAULT_PROFILES;
 
   const modes = ["all", "brief", "none"];
-  if (options.descriptions !== undefined && !modes.includes(options.descriptions)) {
+  // Unset is undefined or null (a config's "descriptions": null); anything else must be a mode.
+  if (options.descriptions != null && !modes.includes(options.descriptions)) {
     throw new Error(`--descriptions must be one of ${modes.join(", ")}`);
   }
 
