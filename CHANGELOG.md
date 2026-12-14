@@ -84,6 +84,15 @@ minor release may break compatibility, in which case the break is spelled out be
   already did. §5.4 now says that a `$field` or `$literal` among `$in`'s members needs the
   `refs` profile, as the generated schemas already enforced. Both readings had to be
   reconstructed by the prose-only run.
+- **GOVERNANCE.md: correcting a factual status line is editorial**
+  ([#16](https://github.com/OpenPredicate/open-predicate/issues/16),
+  [`decisions/0007`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0007-governance-factual-corrections-are-editorial.md), proposed).
+  GOVERNANCE.md said there was "exactly one record" after a second had been merged, and fixing it
+  took a decision record, because every change to the document was normative. A correction to a
+  count or a list of what exists is now editorial. What the document requires, and the
+  maintainer list, are still normative. The stale sentence now points at `decisions/` and states no
+  count, which `tests/consistency.test.mjs` checks.
+  **Migration:** none.
 
 ### Fixed
 

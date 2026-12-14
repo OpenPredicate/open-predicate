@@ -81,6 +81,20 @@ test("the fixture counts CONTRIBUTING.md states are the fixture set's", () => {
   }
 });
 
+test("GOVERNANCE.md points at decisions/ instead of counting the records", () => {
+  // It said "exactly one record" for as long as it took a second to be merged (#16). A count
+  // there goes stale with every record, so the document states none (decisions/0007).
+  const governance = read("GOVERNANCE.md");
+  const number = /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/.source;
+  const counts = [...governance.matchAll(new RegExp(`${number}\\s+(?:\\*\\*)?(?:decision\\s+)?records?\\b`, "gi"))].map((m) => m[0]);
+  assert.deepEqual(counts, [], "GOVERNANCE.md counts the decision records; point at decisions/ instead");
+  const records = readdirSync(join(root, "decisions")).filter((f) => /^\d{4}-.+\.md$/.test(f));
+  assert.ok(records.length > 0, "decisions/ has no records");
+  for (const m of governance.matchAll(/decisions\/(\d{4}-[^)\s#]+\.md)/g)) {
+    assert.ok(records.includes(m[1]), `GOVERNANCE.md links decisions/${m[1]}, which does not exist`);
+  }
+});
+
 test("every operator in the grammar is in the README operator reference", () => {
   const readme = read("README.md");
   const missing = [...operators].filter((op) => !readme.includes(`\`${op}\``));
