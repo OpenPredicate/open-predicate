@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import { DEFAULT_VECTORS, PROFILES, runConformance } from "../tools/conformance.mjs";
+import { DEFAULT_VECTORS, PROFILES, existsClauses, runConformance } from "../tools/conformance.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const bin = join(root, "tools", "generate-filter-schema.mjs");
@@ -156,4 +156,141 @@ test("--profile picks a profile's vectors, and refuses one that has none", async
 
 test("PROFILES names exactly the shipped vector files", () => {
   for (const p of PROFILES) assert.equal(JSON.parse(readFileSync(join(root, "conformance", `${p}.json`), "utf8")).profile, p);
+});
+
+// SPEC.md §2.1 and §4.2: a store that cannot tell absent from null may reject `$exists` on that
+// path with unsupported-operator and still conform to `core`. The runner has to be told which
+// paths those are, and then has to accept that rejection and nothing broader.
+
+const problem = (condition, pointer) => ({ type: `https://openpredicate.tech/problems/${condition}`, status: 400, pointer });
+const rejectingExistsOn = (path, { condition = "unsupported-operator", pointer = `/filter/${path}/$exists` } = {}) => (records, filter) => {
+  if (JSON.stringify(filter).includes(`"${path}":{"$exists"`)) {
+    throw Object.assign(new Error(`$exists is not supported on ${path}`), { problem: problem(condition, pointer) });
+  }
+  return oracle(records, filter);
+};
+const resultFor = (outcome, id) => outcome.results.find((r) => r.id === id);
+const failedIds = (outcome) => outcome.results.filter((r) => !r.pass).map((r) => r.id);
+
+test("rejecting $exists on a path declared to conflate absent and null passes that vector", async () => {
+  const outcome = await runConformance(rejectingExistsOn("microchip"), suite, { conflated: ["microchip"] });
+  assert.equal(outcome.failed, 0);
+  assert.equal(outcome.rejected, 1);
+  assert.deepEqual(resultFor(outcome, "c02").rejected, { condition: "unsupported-operator", pointer: "/filter/microchip/$exists", path: "microchip" });
+  assert.deepEqual(outcome.conflated, ["microchip"]);
+});
+
+test("without the declaration, the same rejection is a failure", async () => {
+  const outcome = await runConformance(rejectingExistsOn("microchip"), suite);
+  assert.deepEqual(failedIds(outcome), ["c02"]);
+  assert.equal(outcome.rejected, 0);
+});
+
+test("the rejection has to be unsupported-operator, at the $exists", async () => {
+  for (const wrong of [{ condition: "malformed-query" }, { condition: "unknown-field" }, { pointer: "/filter/microchip" }, { pointer: null }]) {
+    const outcome = await runConformance(rejectingExistsOn("microchip", wrong), suite, { conflated: ["microchip"] });
+    const c02 = resultFor(outcome, "c02");
+    assert.equal(c02.pass, false, JSON.stringify(wrong));
+    assert.match(c02.error, /unsupported-operator at \/filter\/microchip\/\$exists/);
+  }
+  // A pointer into the filter, rather than into the request body, names the same clause.
+  const relative = await runConformance(rejectingExistsOn("microchip", { pointer: "/microchip/$exists" }), suite, { conflated: ["microchip"] });
+  assert.equal(relative.failed, 0);
+  // So does a bare condition rather than a problem type URI, thrown as the problem itself.
+  const bare = await runConformance((records, filter) => {
+    if (filter.microchip?.$exists !== undefined) throw { type: "unsupported-operator", pointer: "/filter/microchip/$exists" };
+    return oracle(records, filter);
+  }, suite, { conflated: ["microchip"] });
+  assert.equal(bare.failed, 0);
+});
+
+test("the declaration excuses $exists on that path and nothing else", async () => {
+  // $isNull on the same path is not excused: §4.2 lets a conflating store reject $exists only.
+  const isNull = await runConformance((records, filter) => {
+    if (filter.microchip?.$isNull !== undefined) throw problem("unsupported-operator", "/filter/microchip/$isNull");
+    return oracle(records, filter);
+  }, suite, { conflated: ["microchip"] });
+  assert.deepEqual(failedIds(isNull), ["c01"]);
+  // Nor is $exists on a path that was not declared.
+  assert.deepEqual(failedIds(await runConformance(rejectingExistsOn("notes"), suite, { conflated: ["microchip"] })), ["c03"]);
+});
+
+test("an answer on a declared path is still checked against expect", async () => {
+  const outcome = await runConformance((records, filter) => (filter.microchip?.$exists !== undefined ? [] : oracle(records, filter)), suite, { conflated: ["microchip"] });
+  assert.deepEqual(failedIds(outcome), ["c02"]);
+});
+
+test("inside a quantifier the declared path is the element's member, as the filter writes it", async () => {
+  const collections = JSON.parse(readFileSync(join(root, "conformance", "collections.json"), "utf8"));
+  const key = new Map(collections.vectors.map((v) => [JSON.stringify(v.filter), v.expect]));
+  const evaluate = (_records, filter) => {
+    if (JSON.stringify(filter).includes('"boosterDue":{"$exists"')) throw problem("unsupported-operator", "/filter/vaccinations/$some/boosterDue/$exists");
+    return key.get(JSON.stringify(filter));
+  };
+  const outcome = await runConformance(evaluate, collections, { conflated: ["boosterDue"] });
+  assert.equal(outcome.failed, 0);
+  assert.deepEqual(outcome.results.filter((r) => r.rejected).map((r) => r.id), ["b09", "b10"]);
+  assert.deepEqual(failedIds(await runConformance(evaluate, collections, { conflated: ["vaccinations"] })), ["b09", "b10"]);
+});
+
+test("existsClauses finds $exists through every member that holds a filter or a constraint, and only those", () => {
+  const found = existsClauses({
+    $and: [{ a: { $exists: true } }, { $not: { "b/c~d": { $not: { $exists: false } } } }],
+    $or: [{ $$rate: { $exists: true } }],
+    tags: { $some: { $exists: true } },
+    items: { $every: { $not: { sku: { $exists: true } } } },
+    notes: { $eq: { $literal: { x: { $exists: true } } } },
+  });
+  assert.deepEqual(found, [
+    { path: "a", pointer: "/$and/0/a/$exists" },
+    { path: "b/c~d", pointer: "/$and/1/$not/b~1c~0d/$not/$exists" },
+    { path: "$$rate", pointer: "/$or/0/$$rate/$exists" },
+    { path: "sku", pointer: "/items/$every/$not/sku/$exists" },
+  ]);
+});
+
+test("the CLI takes --conflated, and reads a rejection from a module's throw or a 400 body", async () => {
+  const conflating = moduleFile(`
+    import { readFileSync } from "node:fs";
+    const suite = JSON.parse(readFileSync(${JSON.stringify(DEFAULT_VECTORS)}, "utf8"));
+    const answers = new Map(suite.vectors.map((v) => [JSON.stringify(v.filter), v.expect]));
+    export const evaluate = async (_records, filter) => {
+      if (filter.microchip?.$exists !== undefined) {
+        const problem = { type: "https://openpredicate.tech/problems/unsupported-operator", pointer: "/filter/microchip/$exists" };
+        throw Object.assign(new Error("no $exists on a column"), { problem });
+      }
+      return answers.get(JSON.stringify(filter));
+    };
+  `);
+  const ok = await cli("--module", conflating, "--conflated", "microchip", "--conflated", "boosterDue");
+  assert.equal(ok.code, 0, ok.stdout);
+  assert.match(ok.stdout, /^Paths declared to conflate absent and null: microchip, boosterDue$/m);
+  assert.match(ok.stdout, /^ok {4}c02 .*\(rejected: unsupported-operator at \/filter\/microchip\/\$exists\)$/m);
+  assert.match(ok.stdout, /passed \(1 by rejecting \$exists on a conflated path\), 0 failed\n$/);
+  assert.equal((await cli("--module", conflating)).code, 1, "without --conflated the rejection fails c02");
+
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => (body += chunk));
+    req.on("end", () => {
+      const { filter } = JSON.parse(body);
+      if (filter.microchip?.$exists !== undefined) {
+        res.writeHead(400, { "content-type": "application/problem+json" });
+        res.end(JSON.stringify(problem("unsupported-operator", "/filter/microchip/$exists")));
+        return;
+      }
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify(oracle(null, filter)));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/pets/search`;
+    const outcome = await cli("--url", url, "--conflated", "microchip", "--json");
+    assert.equal(outcome.code, 0, outcome.stdout);
+    assert.equal(JSON.parse(outcome.stdout).rejected, 1);
+    assert.equal((await cli("--url", url)).code, 1);
+  } finally {
+    server.close();
+  }
 });

@@ -43,6 +43,8 @@ Operators are grouped into profiles so that a server can implement a subset hone
 
 A conforming implementation MUST implement `core` in full. Every other profile is OPTIONAL, and MUST be implemented in full or not at all — partial profiles defeat the purpose of advertising them.
 
+`$exists` on a path whose store cannot tell an absent field from a null one is the one exception, and §4.2 governs it. Rejecting `$exists` there with `unsupported-operator` still implements `core`, provided the implementation documents which paths those are and which state each reports, and its capability document, if it publishes one, leaves `$exists` out of those paths' `operators` (§2.2).
+
 An implementation that accepts only part of a profile is not prohibited from existing; it is prohibited from *advertising* that profile. It states what it accepts per path instead, through the `operators` member of §2.2, and omits the incomplete profile from `profiles`.
 
 An implementation MUST reject an operator it does not support with an `unsupported-operator` error (§8). It MUST NOT silently ignore the clause: dropping a predicate from a filter widens the result set, which is the most dangerous possible failure mode for an authorization-adjacent filter.
@@ -236,7 +238,7 @@ These are different states and the language keeps them apart:
 
 `$exists` and `$isNull` are the only operators that are never UNKNOWN for the reason of absence — `$exists` is total, and `$isNull` is UNKNOWN only when the path resolves to nothing.
 
-Implementations backed by a store that cannot distinguish the two (many document stores, most SQL columns) MUST document which state they report and SHOULD reject `$exists` rather than approximate it.
+Implementations backed by a store that cannot distinguish the two (many document stores, most SQL columns) MUST document which state they report and SHOULD reject `$exists` rather than approximate it. The rejection is an `unsupported-operator` error (§8) pointing at the `$exists`, and it does not cost the implementation `core` (§2.1).
 
 ### 4.3 Types and coercion
 
