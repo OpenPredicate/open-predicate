@@ -158,7 +158,10 @@ function flatten(node, deref, trail) {
     const b = flatten(branch, deref, new Set(trail));
     if (!b || typeof b !== "object") continue;
     merged.properties = { ...(b.properties ?? {}), ...(merged.properties ?? {}) };
-    if (b.required) merged.required = [...new Set([...(b.required ?? []), ...(merged.required ?? [])])];
+    // Only an array names required members; draft 3's "required": true does not.
+    if (Array.isArray(b.required)) {
+      merged.required = [...new Set([...b.required, ...(Array.isArray(merged.required) ? merged.required : [])])];
+    }
     for (const k of ["type", "items", "description", "title", ...DOMAIN_KEYWORDS]) {
       if (merged[k] === undefined && b[k] !== undefined) merged[k] = b[k];
     }
@@ -623,7 +626,7 @@ function emitConstraint(ctx, field, prefix) {
   // (§2.2: its operators are authoritative). An operator that could not be
   // emitted here is said out loud when the resource schema asked for it.
   const offered = Object.keys(props);
-  if (field.ext?.operators) {
+  if (Array.isArray(field.ext?.operators)) {
     for (const op of ops) {
       if (!offered.includes(op)) ctx.warn(`"${field.path}": x-open-predicate names "${op}", which this field cannot take; omitted.`);
     }

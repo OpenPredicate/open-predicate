@@ -751,6 +751,8 @@ test("loose option values are refused rather than reinterpreted", () => {
   assert.throws(() => generateFilterSchema(pet, { maxDepth: true }), /--max-depth must be an integer/);
   const draft3 = { type: "object", properties: { a: { type: "string", required: true } } };
   assert.deepEqual(Object.keys(generateFilterSchema(draft3).capabilities.fields), ["a"]);
+  const composed = { type: "object", allOf: [{ required: true, properties: { a: { type: "string" } } }] };
+  assert.deepEqual(Object.keys(generateFilterSchema(composed).capabilities.fields), ["a"]);
 });
 
 function resolveOptionsFromConfig(config) {
