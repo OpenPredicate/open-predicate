@@ -16,8 +16,7 @@ minor release may break compatibility, in which case the break is spelled out be
   exercised, which a test checks. 32 were lifted from `experiments/filter-to-sql`, with each answer
   checked against the prose again. 15 were written for these files, among them `$nlike`, `$nilike`,
   `$literal` and the cases where a non-string value must not be coerced. `text` has none, because
-  §5.12 leaves free-text matching to the server. The ranges vectors leave the empty-range question
-  (#44) undecided.
+  §5.12 leaves free-text matching to the server.
 - **Core vectors for array and object operands** (`s01` to `s05`). §5.1 makes equality
   structural: member order is ignored, arrays compare element by element, and numbers by value.
   No vector used an array or object operand, so an implementation could reject them and still
@@ -63,6 +62,22 @@ minor release may break compatibility, in which case the break is spelled out be
   figures for the schema arms measure a degraded delivery until they are re-run.
 
 ### Changed
+
+- **§5.3: an empty range is FALSE only where a comparison could be made**
+  ([#44](https://github.com/OpenPredicate/open-predicate/issues/44),
+  [`decisions/0005`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0005-empty-range-is-unknown-when-missing.md), proposed).
+  "If `lo > hi` the range is empty and the result is FALSE" could be read as overriding §5's rule
+  that an operator on a path that resolved to nothing is UNKNOWN. Under that reading,
+  `{"weightKg": {"$nbetween": [20, 10]}}` matched a record without `weightKg`. §5.3 now says the
+  empty range is FALSE for a value that can be compared with the bounds, and UNKNOWN for one that is
+  absent, `null` or of another type, which is what `value >= lo AND value <= hi` gives. Eight
+  ranges vectors decide it, `q04` to `q11`, for `$between`, `$nbetween` and `$not` around
+  `$between`. `experiments/filter-to-sql`, `examples/http-server` and the prose-only evaluator
+  already gave these answers.
+  **Migration:** none for a caller who never relied on an empty range matching a record that lacks
+  the field. An implementation that short-circuits `lo > hi` to FALSE for every record must
+  instead keep UNKNOWN for absent, null and mistyped values, so that `$nbetween` and `$not` exclude
+  them. The grammar and its `$id` are unchanged.
 
 - **§2.3's duplicate-member rule binds the component that parses the filter, and §8 covers tool
   calls** ([#63](https://github.com/OpenPredicate/open-predicate/issues/63),

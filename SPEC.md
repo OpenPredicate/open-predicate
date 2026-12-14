@@ -332,7 +332,7 @@ Any other operand type, or a type mismatch between operand and value, yields UNK
 
 `{"$between": [lo, hi]}` is `value >= lo AND value <= hi` — **inclusive at both ends**. `$nbetween` is its negation under three-valued logic.
 
-Both bounds SHOULD be of the same type; if they are not, the result is UNKNOWN. If `lo > hi` the range is empty and the result is FALSE, not an error.
+Both bounds SHOULD be of the same type; if they are not, the result is UNKNOWN. If `lo > hi` the range is empty, which is not an error. The result is FALSE for a value that can be compared with the bounds, because none lies between them. A value that is absent, `null` or of another type is still UNKNOWN, as the expansion above gives (§4.1, §4.3). So `{"weightKg": {"$nbetween": [20, 10]}}` does not match a record without `weightKg`, and neither does `$not` around the `$between`.
 
 ### 5.4 Sets — `$in`, `$nin`
 
