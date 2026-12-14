@@ -34,12 +34,13 @@ Over HTTP, an implementation serves the document in at least one of two places:
 - **`GET {collection}/capabilities`.** The collection is the resource whose filter is evaluated:
   `/pets`, for `POST /pets/search` or for `QUERY /pets`. A client that knows the search URL knows
   this one, with no configuration.
-- **A `describedby` link** (RFC 8288) in a `Link` header on the collection's responses, to a URL of
-  the implementation's choosing. This is for an API that can't add a sub-resource, for example one
+- **A `describedby` link** (RFC 8288) in a `Link` header, to a URL of the implementation's
+  choosing. It goes on the responses of the collection and of its search endpoint, `400`s
+  included, because a search-only API may not answer `GET /pets` at all. This is for an API that can't add a sub-resource, for example one
   whose `/pets/{id}` already matches `capabilities`.
 
-An implementation SHOULD send the link even when it serves the default path. That includes the
-`400` responses of §8, the moment a client most needs the document. A client tries the link first,
+An implementation SHOULD send the link on those same responses even when it serves the default
+path. The `400` responses of §8 are where a client most needs the document. A client tries the link first,
 and the default path when there is no link.
 
 Through a tool protocol there is no collection URL. An MCP server MUST offer the document as a

@@ -57,9 +57,9 @@ A client finds the document without being told where it is:
 
 - **Over HTTP**, the collection is the resource whose filter is being evaluated: `/pets` for `POST /pets/search`, or for `QUERY /pets`. The implementation MUST serve the document at one of two places, or both:
   - `GET` on the collection's path with `/capabilities` appended (`GET /pets/capabilities`), answered `200` with a JSON body;
-  - a URL of its choosing, named by a `describedby` link relation ([RFC 8288](https://www.rfc-editor.org/rfc/rfc8288)) in a `Link` header on the collection's responses.
+  - a URL of its choosing, named by a `describedby` link relation ([RFC 8288](https://www.rfc-editor.org/rfc/rfc8288)) in a `Link` header on the responses of the collection and of its search endpoint (`POST /pets/search`, or `QUERY /pets`), the `400` responses of §8 included.
 
-  It SHOULD send the `describedby` link even when it serves the default path, both on the collection's responses and on the `400` responses of §8. A client SHOULD try the link first, and `GET {collection}/capabilities` when there is none.
+  It SHOULD send the `describedby` link on those same responses even when it serves the default path. A client SHOULD try the link first, and `GET {collection}/capabilities` when there is none.
 - **Where the filter is an argument to a tool**, as in the Model Context Protocol, there is no collection URL to append to. The server MUST offer the document through the tool protocol itself: in MCP, as a resource with media type `application/json`, readable by `resources/read`. The tool's definition SHOULD name the resource's URI under the `_meta` key `tech.openpredicate/capabilities`, so a client goes from the tool to its document without listing resources. Where a server defines one tool per collection, each tool names its own document.
 
 A client fetches the document on every cold start, so it SHOULD be cacheable. An HTTP implementation SHOULD send an `ETag` and answer a matching `If-None-Match` with `304 Not Modified`, and an MCP server SHOULD send `notifications/resources/updated` when the document changes, for a client that has subscribed to it. The document doesn't replace the recovery members of §8. A client that never fetched it still converges in one round trip.
