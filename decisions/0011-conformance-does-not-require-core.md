@@ -108,17 +108,27 @@ Where the selection drops a logical operator, the capability document carries `l
 Otherwise the document is unchanged, so every committed output is byte-identical.
 
 **The conformance runner.** 0006's `--conflated` declared the paths where rejecting `$exists`
-conformed. Now any operator may be declined anywhere, so the runner accepts a rejection on any
-vector that is well formed: `unsupported-operator`, with a `pointer` to a clause of the vector's
-filter. The pointer names an operator, a logical operator, or a scalar shorthand, which counts as
-`$eq`. The vector is then reported as passed by rejection, along with the operator declined.
+conformed. Any operator may now be declined anywhere, and the runner still can't see the store, so
+the declaration it checks a rejection against becomes the capability document.
+`--capabilities <file or URL>`, or `runConformance(evaluate, suite, { capabilities })`, gives it
+one. A vector then also passes when the evaluator rejects it with `unsupported-operator` and a
+`pointer` to a clause of the vector's filter that the document declines: an operator missing from
+that path's `operators`, a logical operator missing from `logicalOperators`, or a scalar shorthand,
+as `$eq`, where `$eq` is missing. A path inside `$some` or `$every` is looked up by the name §3.5
+gives it, `vaccinations.boosterDue`. The vector is reported as passed by rejection, with the
+operator and path it declined.
 
-The declaration's job, keeping the claim visible and checkable, moves to the capability document.
-`--capabilities <file or URL>` checks each rejection against it: the rejected operator must be
-absent from that path's `operators`, or from `logicalOperators`. Without the flag the report says
-the rejections weren't checked. A profile whose vectors all passed by answer is reported as
-claimable in `profiles`. One with any rejection is not. `--conflated` was never released, so it is
-removed rather than deprecated.
+Anything else still fails: a rejection with no document, a rejection of an operator the document
+says is accepted, another condition, no pointer, or a pointer to some other clause. That keeps the
+runner a check on §2.1's first rule as well as its second. An implementation that rejects an array
+operand to `$eq` while listing `$eq` accepts part of an operator, and fails. A profile whose
+vectors all passed by answer is reported as claimable in `profiles`, and one with a rejection is
+not. `--conflated` was never released, so it is removed rather than deprecated.
+
+**Why not accept any well-formed rejection.** It would need no flag. But an evaluator that rejects
+everything would pass every vector, and so would one that declines part of an operator, which
+§2.1 forbids. The capability document is the implementation's own public claim, so checking
+against it costs the implementer nothing they don't already owe.
 
 ## Migration
 
@@ -134,8 +144,8 @@ removed rather than deprecated.
   listing `core`) leaves `core` out of `profiles`, because it no longer implements all of `core`.
   It conforms either way. Its capability document's per-path `operators` already left `$exists`
   out.
-- **A caller of the conformance runner** that passed `--conflated` passes `--capabilities`
-  instead, or nothing.
+- **A caller of the conformance runner** that passed `--conflated` passes `--capabilities` with a
+  document that leaves `$exists` out of those paths instead.
 
 ## Costs and risks
 
@@ -149,9 +159,10 @@ removed rather than deprecated.
   conflating path stops listing `core`, though it accepts every other `core` operator everywhere.
   0006 avoided that with an exception. This record does not, because an exception for one operator
   is the shape that left `$isNull` unanswered. The per-path `operators` say what it does accept.
-- **A runner that accepts any rejection.** An evaluator that rejects everything passes every vector,
-  by rejection. That is conforming under Decision 1. The report says so, profile by profile, and
-  `--capabilities` checks the rejections against the document.
+- **The runner trusts the capability document.** It checks that the implementation rejects what
+  the document declines, not that the store couldn't have answered. An implementation that
+  declines everything, and says so, passes every vector by rejection. That is conforming under
+  Decision 1, and the report says no profile is claimable.
 
 ## Open question
 
