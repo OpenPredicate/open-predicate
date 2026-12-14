@@ -106,3 +106,37 @@ test("the server answers the OpenAPI document's example requests over HTTP", asy
     server.close();
   }
 });
+
+test("the server publishes its capability document at GET /pets/capabilities (SPEC.md §2.2)", async () => {
+  const server = createSearchServer();
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const first = await fetch(`${base}/pets/capabilities`);
+    assert.equal(first.status, 200);
+    assert.equal(first.headers.get("content-type"), "application/json");
+    assert.deepEqual(await first.json(), json("examples/pet.capabilities.json"));
+    const etag = first.headers.get("etag");
+    assert.match(etag, /^"[^"]+"$/);
+
+    const again = await fetch(`${base}/pets/capabilities`, { headers: { "if-none-match": etag } });
+    assert.equal(again.status, 304);
+    assert.equal(again.headers.get("etag"), etag);
+    const weak = await fetch(`${base}/pets/capabilities`, { headers: { "if-none-match": `"other", W/${etag}` } });
+    assert.equal(weak.status, 304);
+    const stale = await fetch(`${base}/pets/capabilities`, { headers: { "if-none-match": '"other"' } });
+    assert.equal(stale.status, 200);
+    assert.equal((await fetch(`${base}/pets/capabilities`, { method: "POST" })).status, 405);
+
+    // The describedby link is on the search responses, the 400s included, and resolves to the document.
+    for (const body of ['{"filter": {"status": "available"}}', '{"filter": {"name": {"$regex": "^A"}}}']) {
+      const response = await fetch(`${base}/pets/search`, { method: "POST", body });
+      const link = response.headers.get("link");
+      const target = /^<([^>]+)>;\s*rel="describedby"$/.exec(link ?? "")?.[1];
+      assert.ok(target, `no describedby link on a ${response.status}: ${link}`);
+      assert.equal((await fetch(new URL(target, base))).headers.get("etag"), etag);
+    }
+  } finally {
+    server.close();
+  }
+});

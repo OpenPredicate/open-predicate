@@ -94,7 +94,22 @@ minor release may break compatibility, in which case the break is spelled out be
   with the rule that a field appears once per object, and says how a program merges a second
   constraint into the first. Two constraints that name the same operator, or where either carries
   `$unknownAs`, go in an explicit `$and`.
-
+- **The capability document is required, and found at a known place**
+  ([#2](https://github.com/OpenPredicate/open-predicate/issues/2),
+  [`decisions/0010`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0010-the-capability-document-is-required.md), proposed).
+  §2.2 now says a conforming implementation MUST publish its capability document, where it used to
+  say SHOULD, and fixes where a client finds it. Over HTTP it is served at
+  `GET {collection}/capabilities`, or at a URL named by a `describedby` link, or both. The link
+  SHOULD be sent either way, on §8's `400` responses too. An MCP server offers the document as a
+  resource and names it in the tool's `_meta` under `tech.openpredicate/capabilities`. The document
+  SHOULD be cacheable, with an `ETag` over HTTP. §2.1's `$exists` exception loses its "if it
+  publishes one". `examples/http-server` serves `GET /pets/capabilities` with an `ETag` and a
+  `describedby` link. `examples/mcp-server` serves the document as a resource, and the OpenAPI
+  examples describe the path.
+  - **Migration:** an implementation that published no document must publish one. The generator
+    writes it with `--capabilities`. A document published anywhere else, such as a `capabilities`
+    member on the collection resource, needs a `describedby` link to it, or a copy at the default
+    path. An MCP server exposes it as a resource. The grammar is unchanged.
 - **The members of an array's elements are exposed one by one**
   ([#57](https://github.com/OpenPredicate/open-predicate/issues/57),
   [`decisions/0008`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0008-element-members-are-exposed-one-by-one.md), proposed).

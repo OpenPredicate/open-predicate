@@ -62,9 +62,26 @@ const FILTER_SCHEMA = JSON.parse(
   readFileSync(join(here, "..", "pet.filter.json"), "utf8"),
 );
 
+/**
+ * The capability document (SPEC.md §2.2), which a conforming server must publish. A tool call has
+ * no collection URL to append `/capabilities` to, so the document is an MCP resource instead, and
+ * the tool names its URI in `_meta`. A client goes from the tool to the document with one
+ * `resources/read`, without listing resources.
+ */
+const CAPABILITIES_URI = "openpredicate://pets/capabilities";
+const CAPABILITIES_TEXT = readFileSync(join(here, "..", "pet.capabilities.json"), "utf8");
+const CAPABILITIES_RESOURCE = {
+  uri: CAPABILITIES_URI,
+  name: "pets-capabilities",
+  title: "What a pet filter may say",
+  description: "The OpenPredicate capability document for search_pets: profiles, queryable paths with their operators and value domains, and limits.",
+  mimeType: "application/json",
+};
+
 const SEARCH_PETS = {
   name: "search_pets",
   title: "Search pets",
+  _meta: { "tech.openpredicate/capabilities": CAPABILITIES_URI },
   description:
     "Search the pet collection. The `filter` argument is a predicate over a " +
     "pet record; its schema describes every operator and every queryable " +
@@ -223,7 +240,7 @@ function handle(request) {
     case "initialize":
       return {
         protocolVersion: request.params?.protocolVersion ?? PROTOCOL_VERSION,
-        capabilities: { tools: { listChanged: false } },
+        capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
         serverInfo: { name: "pet-store-search", version: "0.4.0" },
       };
 
@@ -232,6 +249,16 @@ function handle(request) {
 
     case "tools/list":
       return { tools: [SEARCH_PETS] };
+
+    case "resources/list":
+      return { resources: [CAPABILITIES_RESOURCE] };
+
+    case "resources/read": {
+      if (request.params?.uri !== CAPABILITIES_URI) {
+        throw Object.assign(new Error(`unknown resource: ${request.params?.uri}`), { code: -32002 });
+      }
+      return { contents: [{ uri: CAPABILITIES_URI, mimeType: "application/json", text: CAPABILITIES_TEXT }] };
+    }
 
     case "tools/call": {
       if (request.params?.name !== SEARCH_PETS.name) {

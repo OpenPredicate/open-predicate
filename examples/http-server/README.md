@@ -46,6 +46,21 @@ Validating in two stages is what tells a misspelled `$eqq` (`malformed-query`) a
 operator this endpoint does not offer, such as `$regex` (`unsupported-operator`). The generated
 schema rejects both the same way, and an agent repairs them differently.
 
+## The capability document
+
+SPEC.md §2.2 requires the endpoint to publish what it accepts, at a place a client can find
+without being told:
+
+```bash
+curl -si localhost:3000/pets/capabilities                          # 200, with an ETag
+curl -si localhost:3000/pets/capabilities -H 'If-None-Match: "…"'  # 304 when it hasn't changed
+```
+
+The body is [`../pet.capabilities.json`](../pet.capabilities.json), written by the generator
+together with the filter schema. Every response from `/pets/search`, each `400` included, carries
+`Link: </pets/capabilities>; rel="describedby"`, so a client that has just been told a value is
+outside a field's domain knows where to read the domain.
+
 ## The evaluator
 
 `evaluate.mjs` has no imports, so the conformance runner loads it as it is. It passes every

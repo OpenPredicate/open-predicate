@@ -84,7 +84,7 @@ The pieces it borrows:
   instead of pretending to. That directory is an exercise, not a deliverable;
   it is reused here only to avoid writing a second evaluator.
 
-## Three things it does that a real server should copy
+## What it does that a real server should copy
 
 **Inline the schema, and keep its `$id`.** A server ships `inputSchema` inside
 its `tools/list` response and nothing on that path fetches a remote `$ref`, so
@@ -119,6 +119,14 @@ off.
 parses the message before the tool sees the filter, so `{"$gt": 9, "$gt": 1}`
 arrives as `{"$gt": 1}`. Validation and evaluation read that same value, which
 is what SPEC.md §2.3 requires of a tool behind a transport that parses for it.
+
+**Publish the capability document as a resource, and name it from the tool.**
+SPEC.md §2.2 requires the document, and a tool call has no collection URL to
+append `/capabilities` to. The server declares the `resources` capability and
+serves [`../pet.capabilities.json`](../pet.capabilities.json) at
+`openpredicate://pets/capabilities`, as `application/json`. `search_pets`
+names that URI in its `_meta` under `tech.openpredicate/capabilities`, so a
+client goes from the tool to its document with one `resources/read`.
 
 ## One tool per resource
 

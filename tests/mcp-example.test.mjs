@@ -10,6 +10,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -90,6 +91,27 @@ test("a repeated member name in a tool call is resolved by the transport, not re
     assert.equal(repeated.isError, false, "the tool rejected a value the transport had already parsed");
     assert.notEqual(last.structuredContent.total, first.structuredContent.total, "the data does not tell the two readings apart");
     assert.deepEqual(repeated.structuredContent, last.structuredContent);
+  } finally {
+    stop();
+  }
+});
+
+// SPEC.md §2.2: a tool has no collection URL, so the capability document is a resource of the tool
+// protocol, and the tool names it.
+test("the tool names its capability document, and the server serves it as a resource", { skip: unavailable }, async () => {
+  const { rpc, stop } = startServer();
+  try {
+    const init = (await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "0" } })).result;
+    assert.ok(init.capabilities.resources, "the server does not declare the resources capability");
+    const [tool] = (await rpc("tools/list", {})).result.tools;
+    const uri = tool._meta?.["tech.openpredicate/capabilities"];
+    assert.ok(uri, "search_pets does not name its capability document in _meta");
+    const listed = (await rpc("resources/list", {})).result.resources;
+    assert.ok(listed.some((r) => r.uri === uri && r.mimeType === "application/json"));
+    const [content] = (await rpc("resources/read", { uri })).result.contents;
+    assert.equal(content.mimeType, "application/json");
+    assert.deepEqual(JSON.parse(content.text), JSON.parse(readFileSync(join(root, "examples", "pet.capabilities.json"), "utf8")));
+    assert.equal((await rpc("resources/read", { uri: "openpredicate://nothing" })).error.code, -32002);
   } finally {
     stop();
   }
