@@ -43,7 +43,7 @@ Operators are grouped into profiles so that a server can implement a subset hone
 
 A conforming implementation MUST implement `core` in full. Every other profile is OPTIONAL, and MUST be implemented in full or not at all — partial profiles defeat the purpose of advertising them.
 
-`$exists` on a path whose store cannot tell an absent field from a null one is the one exception, and §4.2 governs it. Rejecting `$exists` there with `unsupported-operator` still implements `core`, provided the implementation documents which paths those are and which state each reports, and its capability document, if it publishes one, leaves `$exists` out of those paths' `operators` (§2.2).
+`$exists` on a path whose store cannot tell an absent field from a null one is the one exception, and §4.2 governs it. Rejecting `$exists` there with `unsupported-operator` still implements `core`, provided the implementation documents which paths those are and which state each reports, and its capability document leaves `$exists` out of those paths' `operators` (§2.2).
 
 An implementation that accepts only part of a profile is not prohibited from existing; it is prohibited from *advertising* that profile. It states what it accepts per path instead, through the `operators` member of §2.2, and omits the incomplete profile from `profiles`.
 
@@ -51,7 +51,20 @@ An implementation MUST reject an operator it does not support with an `unsupport
 
 ### 2.2 Capability discovery
 
-An implementation SHOULD publish which profiles and fields it accepts. This specification does not mandate a location; a `capabilities` member on the collection resource, or a separate endpoint linked by a `describedby` relation, both work. The RECOMMENDED shape:
+A conforming implementation MUST publish a capability document: which profiles and fields it accepts, and what each field holds. A client can't otherwise tell a filter that matched nothing from one that named a value outside a field's domain (below), and the safety limits of §7 and the collation of §5.5 have nowhere else to be stated. The generator (§6) writes the document from the same resource schema as the filter schema, so it costs an implementation that uses it nothing, and can't drift from the schema.
+
+A client finds the document without being told where it is:
+
+- **Over HTTP**, the collection is the resource whose filter is being evaluated: `/pets` for `POST /pets/search`, or for `QUERY /pets`. The implementation MUST serve the document at one of two places, or both:
+  - `GET` on the collection's path with `/capabilities` appended (`GET /pets/capabilities`), answered `200` with a JSON body;
+  - a URL of its choosing, named by a `describedby` link relation ([RFC 8288](https://www.rfc-editor.org/rfc/rfc8288)) in a `Link` header on the collection's responses.
+
+  It SHOULD send the `describedby` link even when it serves the default path, both on the collection's responses and on the `400` responses of §8. A client SHOULD try the link first, and `GET {collection}/capabilities` when there is none.
+- **Where the filter is an argument to a tool**, as in the Model Context Protocol, there is no collection URL to append to. The server MUST offer the document through the tool protocol itself: in MCP, as a resource with media type `application/json`, readable by `resources/read`. The tool's definition SHOULD name the resource's URI under the `_meta` key `tech.openpredicate/capabilities`, so a client goes from the tool to its document without listing resources. Where a server defines one tool per collection, each tool names its own document.
+
+A client fetches the document on every cold start, so it SHOULD be cacheable. An HTTP implementation SHOULD send an `ETag` and answer a matching `If-None-Match` with `304 Not Modified`, and an MCP server SHOULD send `notifications/resources/updated` when the document changes, for a client that has subscribed to it. The document doesn't replace the recovery members of §8. A client that never fetched it still converges in one round trip.
+
+The shape:
 
 ```json
 {
@@ -554,7 +567,7 @@ An error SHOULD carry whatever the client needs to build a correct filter on its
 - `unsupported-operator` SHOULD name the endpoint's advertised profiles, as above.
 - `invalid-operand` SHOULD carry an **`accepted`** member describing the field's domain — the `values`, `type` or `format` of §2.2 — whenever the operand was rejected for falling outside it.
 
-These members restate part of the capability document (§2.2) deliberately: a client that never fetched it can still recover in one round trip.
+These members restate part of the capability document (§2.2) deliberately: a client that never fetched it can still recover in one round trip. Over HTTP, the response SHOULD also carry the `describedby` link to that document (§2.2), so a client that is now willing to fetch it does not have to guess where it is.
 
 ```json
 {
@@ -586,6 +599,7 @@ Before `1.0.0` a minor release MAY break compatibility; each such break is recor
 - [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) / [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174) — requirement keywords
 - [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339) — date and time on the internet
 - [RFC 6901](https://www.rfc-editor.org/rfc/rfc6901) — JSON Pointer
+- [RFC 8288](https://www.rfc-editor.org/rfc/rfc8288) — Web Linking, and the `Link` header
 - [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) — Problem Details for HTTP APIs
 - [JSON Schema draft 2020-12](https://json-schema.org/draft/2020-12/release-notes)
 - [RFC 10008](https://www.rfc-editor.org/rfc/rfc10008) — the HTTP QUERY method

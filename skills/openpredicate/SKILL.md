@@ -43,7 +43,10 @@ from memory. If the project pins a newer grammar, follow that version's specific
 3. **Put it in the API description.** OpenAPI 3.1: `POST /pets/search` with a request body whose
    `filter` property `$ref`s the generated schema. OpenAPI 3.2: the same body under the path item's
    `query` operation. Keep `limit`, `sort` and the cursor as siblings of `filter`, not inside it.
-   Serve the capability document (§2.2) and link it from the endpoint's description.
+   Serve the capability document at `GET /pets/capabilities`, or at a URL of your choosing named
+   by a `describedby` `Link` header, and send that link on search responses and on `400`s too.
+   It is required, not optional (§2.2). In an MCP server, offer it as a resource and name its URI
+   in the tool's `_meta` under `tech.openpredicate/capabilities`.
 4. **Read the body with a parser that rejects duplicate member names** and answer
    `malformed-query` when it finds one (§2.3). `JSON.parse` keeps the last duplicate silently, so
    it cannot do this on its own.

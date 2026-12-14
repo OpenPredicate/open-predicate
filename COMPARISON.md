@@ -86,7 +86,7 @@ Stated plainly, because these are the reasons to choose GraphQL and they are goo
 | --- | --- |
 | **Response shape follows the request** | The single hardest thing to reproduce. See §5. |
 | **One round trip across many resources** | A GraphQL document fetches pets, their shelters and their vaccinations together. Per-resource search endpoints do not. |
-| **One mandatory introspection format** | Every GraphQL server answers the same introspection query, which is why GraphiQL, codegen and federation work everywhere. [SPEC.md §2.2](./SPEC.md#22-capability-discovery)'s capability document is RECOMMENDED, not required, and lives at an unspecified URL. |
+| **One mandatory introspection format** | Every GraphQL server answers the same introspection query, which is why GraphiQL, codegen and federation work everywhere. [SPEC.md §2.2](./SPEC.md#22-capability-discovery)'s capability document is required, and found at `{collection}/capabilities` or by a `describedby` link, but each server's document describes only its own collections. There is no one query that every tool can send to every server. |
 | **Federation** | Composing one graph from many services is a solved, productised problem there and an unsolved one here. |
 | **Subscriptions** | Out of scope entirely. |
 | **Mutations** | Out of scope entirely; this is a predicate language. |
@@ -124,7 +124,7 @@ and leave the rest.
 | Layer | Status | The hard part |
 | --- | --- | --- |
 | **filter** | this specification | done |
-| **capabilities** | [SPEC.md §2.2](./SPEC.md#22-capability-discovery), RECOMMENDED | making it mandatory and locating it, so tooling can rely on it |
+| **capabilities** | [SPEC.md §2.2](./SPEC.md#22-capability-discovery), required, at `{collection}/capabilities` or a `describedby` link | domains too large or too volatile to list in `values` |
 | **select** | not started | deriving the *response* schema from a runtime selection set |
 | **expand / link** | not started | JSON Schema has no relationship vocabulary; [JSON Hyper-Schema](https://json-schema.org/draft/2019-09/json-hyper-schema) tried and stalled after draft-07 |
 | **order / page** | not started | little novelty; cursor opacity is the only real decision |

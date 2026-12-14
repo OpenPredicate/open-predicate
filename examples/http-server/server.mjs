@@ -15,9 +15,15 @@
  *      compiled, with every operand bound as a parameter (§7).
  *
  * A rejection is a 400 application/problem+json naming one of the five §8 conditions, with a
- * JSON Pointer into the request body. Requires `npm ci` (ajv).
+ * JSON Pointer into the request body.
+ *
+ * `GET /pets/capabilities` serves the capability document, `../pet.capabilities.json`, which §2.2
+ * requires, with an ETag so a client can revalidate it instead of fetching it again. Every response
+ * from the collection, a 400 included, links to it with `Link: </pets/capabilities>; rel="describedby"`.
+ * Requires `npm ci` (ajv).
  */
 
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
@@ -284,15 +290,46 @@ export function search(text) {
   return { status: 200, page: { data: evaluate(RECORDS, body.filter).map(present) } };
 }
 
+/**
+ * The capability document (§2.2), served at the collection's path with `/capabilities` appended.
+ * Its bytes never change while the server runs, so one strong ETag computed at startup is enough.
+ */
+export const CAPABILITIES_PATH = "/pets/capabilities";
+const CAPABILITIES_BODY = JSON.stringify(CAPABILITIES);
+export const CAPABILITIES_ETAG = `"${createHash("sha256").update(CAPABILITIES_BODY).digest("base64url").slice(0, 27)}"`;
+const DESCRIBEDBY = `<${CAPABILITIES_PATH}>; rel="describedby"`;
+
+/** Whether an If-None-Match header names the document's current ETag (RFC 9110 §13.1.2). */
+const matches = (header) =>
+  typeof header === "string" &&
+  (header.trim() === "*" || header.split(",").some((tag) => tag.trim().replace(/^W\//, "") === CAPABILITIES_ETAG));
+
 export function createSearchServer() {
   return createServer((request, response) => {
     const reply = (status, type, payload) => {
       response.writeHead(status, { "content-type": type });
       response.end(JSON.stringify(payload));
     };
-    if (request.url !== "/pets/search") {
-      return reply(404, "application/json", { error: "Only POST /pets/search is served here." });
+    const path = request.url.split("?")[0];
+    if (path === CAPABILITIES_PATH) {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        response.setHeader("allow", "GET, HEAD");
+        return reply(405, "application/json", { error: "Use GET." });
+      }
+      response.setHeader("etag", CAPABILITIES_ETAG);
+      response.setHeader("cache-control", "no-cache");
+      if (matches(request.headers["if-none-match"])) {
+        response.writeHead(304);
+        return response.end();
+      }
+      response.writeHead(200, { "content-type": "application/json" });
+      return response.end(request.method === "HEAD" ? undefined : CAPABILITIES_BODY);
     }
+    if (path !== "/pets/search") {
+      return reply(404, "application/json", { error: "Only POST /pets/search and GET /pets/capabilities are served here." });
+    }
+    // §2.2: the link to the capability document goes on the 400s too, where a client needs it most.
+    response.setHeader("link", DESCRIBEDBY);
     if (request.method !== "POST") {
       response.setHeader("allow", "POST");
       return reply(405, "application/json", { error: "Use POST." });
@@ -311,6 +348,6 @@ export function createSearchServer() {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT ?? 3000);
   createSearchServer().listen(port, () => {
-    process.stdout.write(`POST http://localhost:${port}/pets/search\n`);
+    process.stdout.write(`POST http://localhost:${port}/pets/search\nGET  http://localhost:${port}${CAPABILITIES_PATH}\n`);
   });
 }

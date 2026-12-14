@@ -35,6 +35,9 @@ paths:
       responses:
         '200':
           description: All pets
+          headers:
+            Link:
+              $ref: '#/components/headers/DescribedBy'
           content:
             application/json:
               schema:
@@ -72,6 +75,8 @@ paths:
         '200':
           description: Matching pets
           headers:
+            Link:
+              $ref: '#/components/headers/DescribedBy'
             Content-Location:
               description: A GET-addressable URL yielding this same representation, when one exists.
               schema: { type: string, format: uri-reference }
@@ -82,7 +87,54 @@ paths:
         '400':
           $ref: '#/components/responses/InvalidQuery'
 
+  /pets/capabilities:
+    get:
+      operationId: getPetCapabilities
+      summary: What a pet filter may say
+      description: |
+        The capability document of SPEC.md §2.2, which a conforming endpoint
+        must publish. It lists the profiles implemented in full, each queryable
+        path with its operators and value domain, and the limits of §7. The path
+        is the collection's with `/capabilities` appended, so a client that
+        knows the search endpoint finds it without being told.
+      parameters:
+        - name: If-None-Match
+          in: header
+          required: false
+          description: An ETag from an earlier response. A match is answered with 304.
+          schema: { type: string }
+      responses:
+        '200':
+          description: The capability document
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Capabilities'
+        '304':
+          description: The document has not changed since the ETag given.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+        '401':
+          description: |
+            No valid bearer token. The document describes what this caller may
+            filter on, so it is behind the same authentication as the search.
+
 components:
+  headers:
+    DescribedBy:
+      description: |
+        `</pets/capabilities>; rel="describedby"` (RFC 8288). SPEC.md §2.2 asks
+        for it on the search responses and on the 400s, where a client most
+        needs the field domains.
+      schema: { type: string }
+    ETag:
+      description: Revalidates the capability document with If-None-Match.
+      schema: { type: string }
+
   securitySchemes:
     bearerAuth:
       type: http
@@ -103,6 +155,39 @@ components:
       properties:
         filter:
           $ref: '#/components/schemas/Filter'
+
+    # SPEC.md §2.2. It requires the members §2.2 marks required, and leaves the
+    # rest optional.
+    # examples/pet.capabilities.json is a complete instance, written by the
+    # generator.
+    Capabilities:
+      type: object
+      required: [profiles, fields]
+      properties:
+        queryLanguage: { type: string, format: uri }
+        profiles:
+          type: array
+          items: { type: string }
+        fields:
+          type: object
+          additionalProperties:
+            type: object
+            required: [operators]
+            properties:
+              operators:
+                type: array
+                items: { type: string }
+              type: { type: string }
+              format: { type: string }
+              values: { type: array }
+              itemValues: { type: array }
+              nullable: { type: boolean }
+              description: { type: string }
+              within: { type: string }
+        limits:
+          type: object
+          additionalProperties: { type: integer }
+        filterSchema: { type: string, format: uri }
 
     Pet:
       type: object
@@ -141,6 +226,9 @@ components:
   responses:
     InvalidQuery:
       description: The filter is malformed, references an unknown field, or uses an unsupported operator.
+      headers:
+        Link:
+          $ref: '#/components/headers/DescribedBy'
       content:
         application/problem+json:
           schema:
