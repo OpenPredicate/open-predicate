@@ -1,6 +1,6 @@
 # 0006 — `$exists` on a store that conflates absent and null
 
-**Status:** proposed · **Affects:** SPEC.md §2.1, §4.2; `tools/conformance.mjs` · **Grammar version:** unchanged
+**Status:** withdrawn (proposed 2026-12-14; superseded before acceptance by [`0011`](./0011-conformance-does-not-require-core.md), at the specification editor's request) · **Affects:** SPEC.md §2.1, §4.2; `tools/conformance.mjs` · **Grammar version:** unchanged
 
 ## Context
 

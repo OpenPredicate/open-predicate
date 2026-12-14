@@ -65,7 +65,8 @@ The document and the members complement each other.
 §2.1's exception for `$exists` on stores that conflate absent and null
 ([0006](./0006-exists-on-stores-that-conflate-absent-and-null.md)) required the capability document
 to leave `$exists` out of those paths "if it publishes one". The condition is gone, because every
-implementation publishes one now.
+implementation publishes one now. [0011](./0011-conformance-does-not-require-core.md) later replaced
+the exception with a general rule, which depends on this record.
 
 ## Not addressed
 
