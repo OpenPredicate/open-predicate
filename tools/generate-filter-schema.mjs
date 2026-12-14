@@ -262,17 +262,20 @@ function collectFields(node, ctx, state) {
       const prop = flatten(rawProp, ctx.deref, branchTrail);
       if (!prop || typeof prop !== "object") continue;
 
+      // Every `continue` before a field is recorded leaves a member unexposed, so an
+      // equality over the object holding it would read it unnamed (SPEC §3.5).
       const ext = rawProp["x-open-predicate"] ?? prop["x-open-predicate"];
-      if (ext === false || ext?.queryable === false) continue;
+      if (ext === false || ext?.queryable === false) { state.hidden = true; continue; }
 
       const path = prefix + escapeKey(name);
-      if (ctx.opts.exclude.some((rx) => rx.test(path))) continue;
+      if (ctx.opts.exclude.some((rx) => rx.test(path))) { state.hidden = true; continue; }
 
       const present = alwaysPresent && required.has(name);
       const info = classify(prop);
 
       if (info.kind === "unknown") {
         ctx.warn(`skipped "${path}": no discoverable type. Add "type", or "x-open-predicate": {"operators": [...]}.`);
+        state.hidden = true;
         continue;
       }
 
@@ -284,6 +287,7 @@ function collectFields(node, ctx, state) {
           walk(prop, `${path}.`, present, depth + 1, branchTrail);
         } else {
           ctx.warn(`stopped at "${path}": --max-depth ${ctx.opts.maxDepth} reached.`);
+          state.hidden = true;
         }
         continue;
       }
@@ -617,6 +621,15 @@ function emitConstraint(ctx, field, prefix) {
     }
   }
 
+  // An equality whose operand is an object or an array of objects compares every
+  // member, so it is offered only where every member is exposed: through the
+  // quantifiers, for an array's elements (SPEC §3.5). The generator offers none
+  // on an object field, whose members are their own paths.
+  const structural = field.kind === "object" || (field.kind === "array" && field.itemInfo?.kind === "object");
+  if (structural && !(field.kind === "array" && field.elementComplete)) {
+    for (const op of ["$eq", "$ne", "$in", "$nin"]) delete props[op];
+    for (const def of [field.valueDef, field.itemDef]) if (def !== undefined) delete ctx.defs[def];
+  }
   // A dependency that did not survive takes its dependent with it ($flags
   // without $regex), as selectOperators does for the whole operator set.
   for (const [trigger, requires] of Object.entries(ctx.grammar.$defs.ConstraintObject.dependentRequired ?? {})) {
@@ -685,12 +698,13 @@ function emitQuantifierTarget(ctx, field, prefix) {
       return null;
     }
     const name = defName(ctx, `${prefix}F_`, `${field.path}_elem`);
-    const filter = emitFilter(ctx, field.items, name, {
-      depth: field.depth + 1,
-      trail: field.trail ?? new Set(),
-      selfRef: `#/$defs/${name}`,
-    });
+    const state = { depth: field.depth + 1, trail: field.trail ?? new Set(), selfRef: `#/$defs/${name}` };
+    const filter = emitFilter(ctx, field.items, name, state);
     if (!filter) return null;
+    // The element's members are fields of their own (SPEC §3.5), published in the
+    // capability document under the array's path.
+    field.elementFields = state.emitted;
+    field.elementComplete = state.complete;
     return { $ref: `#/$defs/${name}` };
   }
   if (field.itemInfo?.kind === "scalar") {
@@ -729,12 +743,19 @@ function emitFilter(ctx, node, name, state) {
   const prefix = name === "__root__" ? "" : `${sanitize(name)}_`;
   const fieldProps = {};
   const emitted = [];
+  // Whether every member of this object is exposed: nothing was left out by the
+  // walk, every field was emitted, and every array of objects among them exposes
+  // its own elements' members.
+  let complete = !state.hidden;
   for (const field of fields) {
     const ref = emitConstraint(ctx, field, prefix);
-    if (!ref) continue;
+    if (!ref) { complete = false; continue; }
     setOwn(fieldProps, field.path, ref);
     emitted.push(field);
+    if (field.kind === "array" && field.itemInfo?.kind !== "scalar" && !field.elementComplete) complete = false;
   }
+  state.emitted = emitted;
+  state.complete = complete;
   if (emitted.length === 0) {
     // Logical operators over no field predicates is an infinite regress with no
     // base case: every instance of it is unsatisfiable.
@@ -852,22 +873,17 @@ function pruneToIncluded(ctx) {
 
 function buildCapabilities(ctx, options) {
   const fields = {};
-  for (const field of ctx.rootFields ?? []) {
-    const entry = { operators: field.operators };
-    const types = field.info.types;
-    if (types.length === 1) entry.type = types[0];
-    else if (types.length > 1) entry.type = types;
-    if (field.schema.format) entry.format = field.schema.format;
-    const values = domainValues(field.schema);
-    if (values) entry.values = values;
-    if (field.kind === "array" && field.items) {
-      const itemValues = domainValues(field.items);
-      if (itemValues) entry.itemValues = itemValues;
+  // Each array's element members follow it, named by the array's path, a dot,
+  // and their path within the element, with `within` saying where to write them
+  // (SPEC §2.2, §3.5).
+  const add = (list, within) => {
+    for (const field of list) {
+      const name = within === null ? field.path : `${within}.${field.path}`;
+      setOwn(fields, name, capabilityEntry(field, within));
+      if (field.elementFields) add(field.elementFields, name);
     }
-    if (field.schema.description) entry.description = field.schema.description;
-    if (field.info.nullable) entry.nullable = true;
-    setOwn(fields, field.path, entry);
-  }
+  };
+  add(ctx.rootFields ?? [], null);
   return {
     queryLanguage: ctx.grammar.$id,
     ...(options.id ? { filterSchema: options.id } : {}),
@@ -875,6 +891,25 @@ function buildCapabilities(ctx, options) {
     fields,
     limits: ctx.opts.limits,
   };
+}
+
+/** One `fields` entry of the capability document (SPEC §2.2). */
+function capabilityEntry(field, within) {
+  const entry = { operators: field.operators };
+  const types = field.info.types;
+  if (types.length === 1) entry.type = types[0];
+  else if (types.length > 1) entry.type = types;
+  if (field.schema.format) entry.format = field.schema.format;
+  const values = domainValues(field.schema);
+  if (values) entry.values = values;
+  if (field.kind === "array" && field.items) {
+    const itemValues = domainValues(field.items);
+    if (itemValues) entry.itemValues = itemValues;
+  }
+  if (field.schema.description) entry.description = field.schema.description;
+  if (field.info.nullable) entry.nullable = true;
+  if (within !== null) entry.within = within;
+  return entry;
 }
 
 /**

@@ -68,6 +68,12 @@ test("well-formed $like escapes pass", () => {
 
 test("a rejection carries what the client needs to fix it (SPEC.md §8)", () => {
   assert.ok(post({ filter: { colour: "red" } }).problem.queryableFields.includes("status"));
+  assert.ok(!post({ filter: { colour: "red" } }).problem.queryableFields.includes("vaccinations.vaccine"));
+  // Inside a quantifier, the members of that array's elements, as they are written there (§8).
+  const inside = post({ filter: { vaccinations: { $some: { $and: [{ vacine: "rabies" }] } } } }).problem;
+  assert.equal(inside.type, "https://openpredicate.tech/problems/unknown-field");
+  assert.equal(inside.pointer, "/filter/vaccinations/$some/$and/0/vacine");
+  assert.deepEqual(inside.queryableFields, ["vaccine", "administeredAt", "boosterDue"]);
   assert.deepEqual(post({ filter: { status: "Available" } }).problem.accepted, ["available", "pending", "sold"]);
 });
 

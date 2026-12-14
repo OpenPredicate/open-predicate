@@ -233,3 +233,26 @@ test("a hostile operand matches nothing rather than changing the query (§7)", e
   // And the table is still there, which a successful injection would have settled.
   assert.deepEqual(search(db, { status: "available" }, HYBRID_BINDING).problem, undefined);
 });
+
+test("inside a quantifier, an element's members are exposed one by one (SPEC §3.5)", () => {
+  // vaccinations is exposed, and of its elements' members only vaccine.
+  const { vaccinations, ...rest } = HYBRID_BINDING.fields;
+  const binding = {
+    ...HYBRID_BINDING,
+    fields: { ...rest, vaccinations: { doc: "doc" }, "vaccinations.vaccine": { doc: "doc" } },
+  };
+  assert.doesNotThrow(() => compile({ vaccinations: { $some: { vaccine: "rabies" } } }, binding));
+  assert.doesNotThrow(() => compile({ vaccinations: { $size: 2 } }, binding));
+  let problem;
+  try {
+    compile({ vaccinations: { $every: { $and: [{ vaccine: "rabies" }, { boosterDue: { $exists: true } }] } } }, binding);
+  } catch (error) {
+    problem = error;
+  }
+  assert.ok(problem instanceof QueryProblem, `expected a QueryProblem, got ${problem}`);
+  assert.equal(problem.type, "unknown-field");
+  assert.equal(problem.pointer, "/filter/vaccinations/$every/$and/1/boosterDue");
+  assert.deepEqual(problem.extra.queryableFields, ["vaccine"]);
+  // A subtree binding exposes the members beneath it, as it does at the record's level.
+  assert.doesNotThrow(() => compile({ vaccinations: { $some: { boosterDue: { $exists: true } } } }, HYBRID_BINDING));
+});

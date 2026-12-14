@@ -183,7 +183,27 @@ function badLikeEscape(node, pointer) {
   return null;
 }
 
-const QUERYABLE = Object.keys(CAPABILITIES.fields);
+/**
+ * The paths exposed where an unknown one was written (SPEC §8): the record's, or, inside a
+ * quantifier, the members of that array's elements as they are written there (§3.5), which the
+ * capability document lists `within` the array.
+ */
+function queryableAt(instancePath) {
+  const tokens = instancePath.split("/").slice(1).map((t) => t.replace(/~1/g, "/").replace(/~0/g, "~"));
+  let within = null;
+  let field = null;
+  tokens.forEach((token, i) => {
+    if (token === "$some" || token === "$every") {
+      within = within === null ? field : `${within}.${field}`;
+      field = null;
+    } else if (!token.startsWith("$") && !["$and", "$or", "$nor"].includes(tokens[i - 1])) {
+      field = token;
+    }
+  });
+  return Object.entries(CAPABILITIES.fields)
+    .filter(([, f]) => (f.within ?? null) === within)
+    .map(([name]) => (within === null ? name : name.slice(within.length + 1)));
+}
 
 export function validate(filter, pointer = "/filter") {
   if (!validGrammar(filter)) {
@@ -214,7 +234,7 @@ export function validate(filter, pointer = "/filter") {
       const at = `${pointer}${rejected.instancePath}/${escape(name)}`;
       return name.startsWith("$")
         ? problem("unsupported-operator", `${name} is not available on this field here. This endpoint offers ${CAPABILITIES.profiles.join(", ")}.`, at)
-        : problem("unknown-field", `"${name}" is not a queryable path on pets.`, at, { queryableFields: QUERYABLE });
+        : problem("unknown-field", `"${name}" is not a queryable path on pets.`, at, { queryableFields: queryableAt(rejected.instancePath) });
     }
     const at = deepest(errors).instancePath;
     const accepted = [

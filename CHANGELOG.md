@@ -64,6 +64,24 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ### Changed
 
+- **The members of an array's elements are exposed one by one**
+  ([#57](https://github.com/OpenPredicate/open-predicate/issues/57),
+  [`decisions/0008`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0008-element-members-are-exposed-one-by-one.md), proposed).
+  §3.5 now says that exposing `vaccinations` exposes the array, but not `vaccine` inside
+  `{"vaccinations": {"$some": {"vaccine": …}}}`. That member is exposed on its own, as
+  `vaccinations.vaccine`, and one that isn't exposed is `unknown-field`. §2.2's `fields` lists
+  such members, each with a new `within` member naming the array. §8's `queryableFields` for an
+  unknown path inside a quantifier lists the element's members as they're written there. An
+  implementation that keeps a member of a value private SHOULD NOT accept structural equality on
+  it. The generator lists element members in the capability document. It offers whole-array
+  equality on an array of objects only when every member of its elements is exposed, and offers
+  none on an object field. `examples/pet.capabilities.json` gains `vaccinations.vaccine`,
+  `vaccinations.administeredAt` and `vaccinations.boosterDue`, and `pet.filter.json` is unchanged.
+  The reference compiler and `examples/http-server` follow the rule.
+  - **Migration:** an implementation that took every element member as exposed with the array must
+    expose them, one by one or by a subtree binding of its own. A client that reads `fields` as
+    record paths must skip the entries that have `within`. The grammar is unchanged.
+
 - **§2.3's duplicate-member rule binds the component that parses the filter, and §8 covers tool
   calls** ([#63](https://github.com/OpenPredicate/open-predicate/issues/63),
   [`decisions/0004`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0004-duplicate-members-behind-a-parsing-transport.md), proposed).

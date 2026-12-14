@@ -82,7 +82,7 @@ The top-level members:
 | --- | --- | --- |
 | `queryLanguage` | SHOULD | The `$id` of the grammar version this endpoint implements. |
 | `profiles` | yes | The profiles implemented **in full**, per §2.1. An endpoint that accepts only part of a profile MUST NOT list it here; the per-path `operators` are where the accepted subset is stated. A client MUST therefore read `operators` rather than deriving a path's operators from `profiles`. |
-| `fields` | yes | One member per queryable path, described below. |
+| `fields` | yes | One member per queryable path, described below, including each exposed member of an array's elements under the name §3.5 gives it. |
 | `limits` | SHOULD | The bounds of §7 as this endpoint enforces them. Absent means the §7 defaults apply. |
 | `filterSchema` | — | The URL of a per-resource filter schema (§6) carrying the same operators and domains, where one is published. |
 
@@ -97,6 +97,7 @@ Each member of `fields` describes one queryable path:
 | `itemValues` | SHOULD, where an array's element domain is closed | The complete set of accepted element values. |
 | `nullable` | — | Present and `true` where the field's value may be `null`, which is what makes `$isNull` and `$unknownAs` meaningful on it (§4.6). |
 | `description` | — | Prose stating what the field holds. |
+| `within` | yes, on a member of an array's elements | The path of the array (§3.5). The member is written inside that array's `$some` or `$every`, by its path within the element, which is the key with `within` and the `.` after it removed. `{"within": "vaccinations"}` on the key `vaccinations.vaccine` says to write `{"vaccinations": {"$some": {"vaccine": …}}}`. |
 
 `operators` tells a client what it may write; `type`, `format` and `values` tell it *what to write*. The grammar cannot carry that second half: field names are constrained through `propertyNames`, but every path shares one `Constraint` definition, so per-field operand domains are not expressible in the schema (§6). A filter naming a real field with a value outside that field's domain is therefore well-formed, and matches nothing — the failure surfaces as an empty result set rather than an error (§8). The capability document is the only place the domain can be stated, which is why `values` is RECOMMENDED wherever the domain is closed.
 
@@ -184,6 +185,10 @@ Inside `$some` and `$every` (§5.8) the paths of the nested condition resolve ag
 The schema's default path rule is permissive by design: the set of queryable fields is a property of the resource, not of the language. An implementation MUST reject a path it does not expose with an `unknown-field` error (§8), and SHOULD publish the accepted set through §2.2. Endpoints that want the field set enforced by schema validation can narrow `$defs/FieldPath` in a bundled copy — see README §*Restricting the queryable field set*.
 
 An index suffix addresses the elements of a path rather than a member beneath it, so `items[0]` is the field `items` for this purpose: exposing `items` exposes `items[0]`. A **named** member beneath it (`items[0].sku`) is a separate path and MUST be exposed on its own.
+
+The members of an array's elements are exposed on their own too. Exposing `vaccinations` exposes the array: to `$some` and `$every`, to `$size`, to presence, and to comparisons of the array as a whole. It does not expose the members of its elements, which the paths inside a quantifier name (§3.4). Such a member is named, in the exposed set and in the capability document (§2.2), by the array's path, a `.`, and the member's path within the element: `vaccine` in `{"vaccinations": {"$some": {"vaccine": "rabies"}}}` is the path `vaccinations.vaccine`. A quantifier inside an element extends the name the same way, so `sku` in `{"orders": {"$some": {"lines": {"$every": {"sku": …}}}}}` is `orders.lines.sku`. An implementation MUST reject an element member it does not expose with `unknown-field`, with the pointer at the member inside the quantifier.
+
+Exposing a path exposes its value as a whole, so an equality whose operand is an array or an object compares every member of it, at every depth (§5.1), including members the filter does not name. An implementation that keeps a member of that value private SHOULD NOT accept `$eq`, `$ne`, `$in` or `$nin` with such an operand on the path, and rejects it with `unsupported-operator`. Otherwise the private member could be tested by equality without ever being named.
 
 ## 4. Evaluation
 
@@ -543,7 +548,7 @@ Content-Type: application/problem+json
 
 An error SHOULD carry whatever the client needs to build a correct filter on its next attempt, not only a statement of what was wrong. The member names below are the RECOMMENDED ones; an API expressing these in its own envelope keeps the information and adapts the naming:
 
-- `unknown-field` SHOULD carry a **`queryableFields`** member listing the paths this endpoint does expose. Without it, a client that guessed one field name wrong has no way to converge except by guessing again.
+- `unknown-field` SHOULD carry a **`queryableFields`** member listing the paths this endpoint does expose. Without it, a client that guessed one field name wrong has no way to converge except by guessing again. Where the unknown path is inside a quantifier, the list is of the element members exposed there, written as they would be inside it: `["vaccine", "boosterDue"]`, not `["vaccinations.vaccine", …]`.
 - `unsupported-operator` SHOULD name the endpoint's advertised profiles, as above.
 - `invalid-operand` SHOULD carry an **`accepted`** member describing the field's domain — the `values`, `type` or `format` of §2.2 — whenever the operand was rejected for falling outside it.
 
