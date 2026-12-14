@@ -3,7 +3,7 @@
   "$id": "https://openpredicate.tech/schema/v0.8.0/open-predicate-schema.json",
   "title": "OpenPredicate — Filter",
   "description": "A JSON-encoded, SQL-flavoured predicate language for describing the request body of search operations (POST /…/search and QUERY /…). Everything needed to write a correct filter is described here, operator by operator, so one grammar can be shared by every search endpoint in an API: reference this schema from an OpenAPI document, or inline it as the input schema of a search tool. Normative semantics are defined in SPEC.md.",
-  "$comment": "Version 0.4.0. See https://github.com/OpenPredicate/open-predicate",
+  "$comment": "Version 0.8.0. See https://github.com/OpenPredicate/open-predicate",
 
   "$ref": "#/$defs/Filter",
 
