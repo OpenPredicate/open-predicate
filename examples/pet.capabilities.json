@@ -1,5 +1,5 @@
 {
-  "queryLanguage": "https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json",
+  "queryLanguage": "https://openpredicate.tech/schema/v0.8.0/open-predicate-schema.json",
   "filterSchema": "https://api.example.com/schemas/pet.filter.json",
   "profiles": [
     "core",

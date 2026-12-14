@@ -244,7 +244,7 @@ export function validate(filter, pointer = "/filter") {
           .flatMap((e) => (e.keyword === "const" ? [e.params.allowedValue] : e.keyword === "enum" ? e.params.allowedValues : [])),
       ),
     ];
-    const reason = errors.find((e) => e.instancePath === at && e.keyword !== "anyOf") ?? deepest(errors);
+    const reason = errors.find((e) => e.instancePath === at && e.keyword !== "anyOf" && e.keyword !== "if") ?? deepest(errors);
     return problem(
       "invalid-operand",
       accepted.length ? `${at} must be one of: ${accepted.map((v) => JSON.stringify(v)).join(", ")}.` : `${at} ${reason.message}.`,

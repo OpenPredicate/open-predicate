@@ -682,11 +682,13 @@ function emitConstraint(ctx, field, prefix) {
   field.operators = offered;
 
   // Scalars keep the shorthand: {"status": "open"} is {"status": {"$eq": "open"}}.
-  // --no-shorthand gives them the object-only form arrays and objects already
-  // have, which costs a provider nothing to accept and buys a validator that
-  // reports where a constraint went wrong instead of an anyOf that failed.
+  // The two forms are told apart by type, as the grammar's Constraint does
+  // (SPEC §4.7): an object is a constraint object, and anything else is the
+  // shorthand's value. if/then/else reports only the branch the type selects,
+  // where anyOf reported both. --no-shorthand gives scalars the object-only
+  // form arrays and objects already have.
   if (field.kind === "scalar" && ctx.opts.shorthand) {
-    return { anyOf: [valueRef(), { $ref: `#/$defs/${name}` }] };
+    return { if: { type: "object" }, then: { $ref: `#/$defs/${name}` }, else: valueRef() };
   }
   return { $ref: `#/$defs/${name}` };
 }
