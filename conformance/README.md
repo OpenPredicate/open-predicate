@@ -33,9 +33,8 @@ npx @open-predicate/open-predicate conformance --module ./evaluate.mjs --profile
 where `evaluate.mjs` exports `evaluate(records, filter)`, returning (or resolving to) the matching
 records or their ids. `--url <endpoint>` instead POSTs `{ "filter": … }` to a running service,
 which has to be serving exactly these records. Run `core` and each profile you advertise: §2.1
-requires an advertised profile to be implemented in full. `--conflated <path>` is for a store
-that can't tell absent from null, [below](#paths-that-cant-tell-absent-from-null). `--help` has the
-rest. To do it yourself, in any language:
+requires an advertised profile to be implemented in full. `--capabilities <file|url>` is for an
+implementation that declines operators, [below](#operators-you-decline). `--help` has the rest. To do it yourself, in any language:
 
 1. Load `records` into whatever your evaluator searches: a table, a collection, an array. Each
    record has a string `id`; the rest is the document a client would see.
@@ -50,23 +49,32 @@ run each vector as a test case.
 `sections` names the parts of SPEC.md that decide an answer, and `note` says why, for the cases
 where the answer is not obvious. Most of them are about nulls and absent fields.
 
-### Paths that can't tell absent from null
+### Operators you decline
 
-A vector says nothing about how you store records. If your store cannot tell an absent field from
-a null one on some path, a nullable SQL column for instance, SPEC.md §4.2 requires you to document
-which state you report, and recommends rejecting `$exists` there rather than approximating it.
-§2.1 says that rejection still implements `core`, provided your capability document leaves
-`$exists` out of that path's `operators`. Tell the runner which paths those are:
+A vector says nothing about which operators you accept. SPEC.md §2.1 lets an implementation
+decline any of them, `core`'s included, provided it rejects a declined operator with
+`unsupported-operator` and its capability document (§2.2) leaves it out. A store that can't tell an
+absent field from a null one, such as a nullable SQL column, is the common case. §4.2 recommends it
+reject `$exists` there rather than approximate it. Give the runner your capability document, as a
+file or a URL:
 
 ```bash
-npx @open-predicate/open-predicate conformance --module ./evaluate.mjs --conflated microchip --conflated notes
+npx @open-predicate/open-predicate conformance --module ./evaluate.mjs --capabilities ./capabilities.json
+npx @open-predicate/open-predicate conformance --url http://localhost:3000/pets/search --capabilities http://localhost:3000/pets/capabilities
 ```
 
-A vector that uses `$exists` on a declared path then passes in either of two ways. The filter is
-answered with exactly `expect`, or it is rejected with `unsupported-operator` and a pointer to that
-`$exists`, such as `/filter/microchip/$exists`. Any other rejection still fails, and so does a
-rejection of any other vector. The path is matched as the filter writes it. Inside `$some` or
-`$every`, that is the element's member: `--conflated boosterDue` covers `b09` and `b10`.
+The document has to describe the vectors' records, which is what your implementation serves while
+it runs them. A vector then passes in either of two ways. The filter is answered with exactly
+`expect`, or it is rejected with `unsupported-operator` and a pointer to a clause the document
+declines: `/filter/microchip/$exists` where `microchip`'s `operators` leave out `$exists`,
+`/filter/$or` where `logicalOperators` leaves out `$or`, or `/filter/status` for a scalar
+shorthand where `status` leaves out `$eq`. Inside `$some` or `$every`, a path is looked up by the
+name §3.5 gives it: `vaccinations.boosterDue` for `b09` and `b10`. Any other rejection fails: a
+rejection with no document, a rejection of an operator the document lists, another condition, no
+pointer, or a pointer to some other clause.
+
+A profile you pass only by rejection is one you can't list in `profiles`, and the report says so.
+You still conform.
 
 The runner reads the rejection from what your module throws, or from the body of the error
 response. That is an object with a `type`, which is a problem type URI or the bare condition, and
@@ -74,11 +82,11 @@ a `pointer`, either at the top level or under `problem`. `experiments/filter-to-
 throws one. If you run the vectors yourself, apply the same rule, and list the vectors you passed
 by rejection in your implementation report.
 
-The declaration covers `$exists` and nothing else. `c01` and `c07` tell the two states apart with
-`$isNull` on `microchip`, which is absent on `p03` and null on `p02` and `p06`. A store that
-records the absent `microchip` as null answers them for data that differs from the vectors'
-records. That is an open question in
-[`decisions/0006`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0006-exists-on-stores-that-conflate-absent-and-null.md).
+`c01` and `c07` tell the two states apart with `$isNull` on `microchip`, which is absent on `p03`
+and null on `p02` and `p06`. A store that records the absent `microchip` as null answers them for
+data that differs from the vectors' records. It may decline `$isNull` on that path instead.
+Whether it may answer against records with the absences turned into nulls is an open question in
+[`decisions/0011`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0011-conformance-does-not-require-core.md).
 
 ## What is not here yet
 

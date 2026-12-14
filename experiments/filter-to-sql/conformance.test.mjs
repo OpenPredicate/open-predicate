@@ -86,7 +86,7 @@ test("a vector lifted from cases.mjs still has the case's filter and answer", ()
   }
 });
 
-test("the runner accepts this compiler's rejection of $exists on a column it is told conflates absent and null", executed, async () => {
+test("the runner accepts this compiler's rejection of $exists on a column its capability document declines it on", executed, async () => {
   // No shipped vector uses $exists on a path the hybrid binding promotes to a column, so this
   // one is made up: `species` is a nullable column there, and p05 has no species. The compiler
   // rejects $exists on it with unsupported-operator, as SPEC.md §4.2 recommends.
@@ -101,12 +101,16 @@ test("the runner accepts this compiler's rejection of $exists on a column it is 
     if (result.problem) throw Object.assign(new Error(result.problem.detail), { problem: result.problem });
     return result.ids;
   };
-  const declared = await runConformance(evaluate, suite, { conflated: ["species"] });
+  // The hybrid binding's capability document leaves $exists out of species, as SPEC.md §2.1 has it.
+  const fields = Object.fromEntries(Object.keys(core.records[0]).map((k) => [k, { operators: ["$eq", "$exists"] }]));
+  const declines = { profiles: [], fields: { ...fields, species: { operators: ["$eq"] } } };
+  const declared = await runConformance(evaluate, suite, { capabilities: declines });
   assert.equal(declared.failed, 0);
-  assert.deepEqual(declared.results[0].rejected, { condition: "unsupported-operator", pointer: "/filter/species/$exists", path: "species" });
-  assert.equal((await runConformance(evaluate, suite)).failed, 2, "undeclared, the rejection fails the vector and its recheck");
+  assert.deepEqual(declared.results[0].rejected, { condition: "unsupported-operator", pointer: "/filter/species/$exists", operator: "$exists", path: "species" });
+  assert.equal((await runConformance(evaluate, suite)).failed, 2, "without the document, the rejection fails the vector and its recheck");
+  assert.equal((await runConformance(evaluate, suite, { capabilities: { profiles: [], fields } })).failed, 2, "nor does it pass where the document lists $exists");
   // The document binding can tell the two states apart, so it answers, and the answer is checked.
-  const answered = await runConformance((_records, filter) => harness.search(db, filter, DOCUMENT_BINDING).ids, suite, { conflated: ["species"] });
+  const answered = await runConformance((_records, filter) => harness.search(db, filter, DOCUMENT_BINDING).ids, suite, { capabilities: declines });
   assert.equal(answered.failed, 0);
   assert.equal(answered.rejected, 0);
 });
