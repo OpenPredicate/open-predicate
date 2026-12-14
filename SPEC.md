@@ -41,13 +41,15 @@ Operators are grouped into profiles so that a server can implement a subset hone
 | `refs` | `$field` `$literal` |
 | `text` | `$search` |
 
-A conforming implementation MUST implement `core` in full. Every other profile is OPTIONAL, and MUST be implemented in full or not at all — partial profiles defeat the purpose of advertising them.
+Every profile is OPTIONAL, `core` included. An implementation MAY accept any subset of the operators, and the subset may differ from one path to another. What makes it conforming is what it does with the operators, not how many it accepts:
 
-`$exists` on a path whose store cannot tell an absent field from a null one is the one exception, and §4.2 governs it. Rejecting `$exists` there with `unsupported-operator` still implements `core`, provided the implementation documents which paths those are and which state each reports, and its capability document leaves `$exists` out of those paths' `operators` (§2.2).
+- **An operator it accepts on a path, it implements there as §4 and §5 define it.** It MAY narrow an operand to the field's domain (§2.2), answering one outside it with `invalid-operand` (§8). It MUST NOT otherwise accept part of an operator, nor approximate one: answering `$exists` from a column that cannot tell an absent field from a null one is not conforming (§4.2).
+- **An operator it does not accept, it rejects** with an `unsupported-operator` error (§8) pointing at the clause. It MUST NOT silently ignore the clause: dropping a predicate from a filter widens the result set, which is the most dangerous possible failure mode for an authorization-adjacent filter.
+- **Its capability document says which operators it accepts** (§2.2): per path, in `operators`, and for the logical operators, in `logicalOperators`. A client learns there what it may write, before it writes anything.
 
-An implementation that accepts only part of a profile is not prohibited from existing; it is prohibited from *advertising* that profile. It states what it accepts per path instead, through the `operators` member of §2.2, and omits the incomplete profile from `profiles`.
+A path that does not accept `$eq` does not accept the scalar shorthand either, which is `$eq` written without its operator (§4.7). Implicit AND (§4.4) is not an operator, and every implementation accepts it.
 
-An implementation MUST reject an operator it does not support with an `unsupported-operator` error (§8). It MUST NOT silently ignore the clause: dropping a predicate from a filter widens the result set, which is the most dangerous possible failure mode for an authorization-adjacent filter.
+A profile is a claim. The capability document's `profiles` lists a profile only where the implementation accepts all of it, and a profile MUST be implemented in full to be listed — partial profiles defeat the purpose of advertising them. `core` follows the same rule as the others. It is what a general-purpose client can expect of most endpoints, and an endpoint that accepts less still conforms. An implementation that accepts only part of a profile states what it does accept per path instead, through `operators`, and leaves the profile out of `profiles`.
 
 ### 2.2 Capability discovery
 
@@ -96,7 +98,8 @@ The top-level members:
 | Member | Required | Meaning |
 | --- | --- | --- |
 | `queryLanguage` | SHOULD | The `$id` of the grammar version this endpoint implements. |
-| `profiles` | yes | The profiles implemented **in full**, per §2.1. An endpoint that accepts only part of a profile MUST NOT list it here; the per-path `operators` are where the accepted subset is stated. A client MUST therefore read `operators` rather than deriving a path's operators from `profiles`. |
+| `profiles` | yes | The profiles implemented **in full**, per §2.1. An endpoint that accepts only part of a profile MUST NOT list it here; the per-path `operators` are where the accepted subset is stated. A client MUST therefore read `operators` rather than deriving a path's operators from `profiles`. The list may be empty. |
+| `logicalOperators` | yes, where any is declined | The logical operators of §4.1 this endpoint accepts in a filter, at the top level and in every filter nested in one: a subset of `$and`, `$or`, `$nor` and `$not`. Absent means all four. A field-level `$not` (§5.13) is listed in that path's `operators` instead. |
 | `fields` | yes | One member per queryable path, described below, including each exposed member of an array's elements under the name §3.5 gives it. |
 | `limits` | SHOULD | The bounds of §7 as this endpoint enforces them. Absent means the §7 defaults apply. |
 | `filterSchema` | — | The URL of a per-resource filter schema (§6) carrying the same operators and domains, where one is published. |
@@ -105,7 +108,7 @@ Each member of `fields` describes one queryable path:
 
 | Member | Required | Meaning |
 | --- | --- | --- |
-| `operators` | yes | The operators accepted on this path. A subset of those implied by `profiles`, and the authoritative list where a profile is only partly implemented. |
+| `operators` | yes | The operators accepted on this path. This is the authoritative list: it can name operators of a profile that `profiles` leaves out, where that profile is only partly implemented. |
 | `type` | SHOULD | The JSON type of the field's value, drawn from the `$type` vocabulary of §5.10. |
 | `format` | — | A format name constraining a `type: "string"` value: `date`, `date-time`, `uuid`, and so on. |
 | `values` | SHOULD, where the domain is closed | The complete set of accepted values. |
@@ -256,7 +259,7 @@ These are different states and the language keeps them apart:
 
 `$exists` and `$isNull` are the only operators that are never UNKNOWN for the reason of absence — `$exists` is total, and `$isNull` is UNKNOWN only when the path resolves to nothing.
 
-Implementations backed by a store that cannot distinguish the two (many document stores, most SQL columns) MUST document which state they report and SHOULD reject `$exists` rather than approximate it. The rejection is an `unsupported-operator` error (§8) pointing at the `$exists`, and it does not cost the implementation `core` (§2.1).
+Implementations backed by a store that cannot distinguish the two (many document stores, most SQL columns) MUST document which state they report and SHOULD reject `$exists` rather than approximate it. The rejection is an `unsupported-operator` error (§8) pointing at the `$exists`, and the path's `operators` leave `$exists` out (§2.2). Declining it is conforming, as declining any operator is (§2.1).
 
 ### 4.3 Types and coercion
 
@@ -553,7 +556,7 @@ A rejected filter MUST be answered with status `400 Bad Request`, and the respon
 | --- | --- |
 | `malformed-query` | The body does not conform to the schema: unknown operator, wrong operand type, structural error. |
 | `unknown-field` | The path is well-formed but this endpoint does not expose it. |
-| `unsupported-operator` | The operator is part of the language but not of this endpoint's profiles. |
+| `unsupported-operator` | The operator is part of the language but this endpoint does not accept it where it was written: it is not in that path's `operators`, or not in `logicalOperators` (§2.2). |
 | `invalid-operand` | The operator is supported but the operand is not usable: an uncompilable `$regex`, a malformed `$like` escape, a value outside the field's domain. |
 | `query-too-complex` | A limit from §7 was exceeded. |
 
@@ -578,7 +581,7 @@ Content-Type: application/problem+json
 An error SHOULD carry whatever the client needs to build a correct filter on its next attempt, not only a statement of what was wrong. The member names below are the RECOMMENDED ones; an API expressing these in its own envelope keeps the information and adapts the naming:
 
 - `unknown-field` SHOULD carry a **`queryableFields`** member listing the paths this endpoint does expose. Without it, a client that guessed one field name wrong has no way to converge except by guessing again. Where the unknown path is inside a quantifier, the list is of the element members exposed there, written as they would be inside it: `["vaccine", "boosterDue"]`, not `["vaccinations.vaccine", …]`.
-- `unsupported-operator` SHOULD name the endpoint's advertised profiles, as above.
+- `unsupported-operator` SHOULD name the endpoint's advertised profiles, as above, and SHOULD carry an **`acceptedOperators`** member listing the operators accepted where the clause was written: that path's `operators`, or `logicalOperators` for a logical operator.
 - `invalid-operand` SHOULD carry an **`accepted`** member describing the field's domain — the `values`, `type` or `format` of §2.2 — whenever the operand was rejected for falling outside it.
 
 These members restate part of the capability document (§2.2) deliberately: a client that never fetched it can still recover in one round trip. Over HTTP, the response SHOULD also carry the `describedby` link to that document (§2.2), so a client that is now willing to fetch it does not have to guess where it is.

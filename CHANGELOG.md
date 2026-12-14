@@ -20,7 +20,7 @@ minor release may break compatibility, in which case the break is spelled out be
 - **Core vectors for array and object operands** (`s01` to `s05`). §5.1 makes equality
   structural: member order is ignored, arrays compare element by element, and numbers by value.
   No vector used an array or object operand, so an implementation could reject them and still
-  pass `core`, though §2.1 requires `core` in full. `experiments/filter-to-sql` does reject them,
+  pass `core`, though §2.1 doesn't let an implementation accept part of `$eq`. `experiments/filter-to-sql` does reject them,
   and now lists the five as known failures. open-predicate-python and
   `examples/http-server` pass them.
 - **A collections vector for an UNKNOWN element under `$every`** (`w01`). §5.8 makes the
@@ -157,20 +157,24 @@ minor release may break compatibility, in which case the break is spelled out be
   **Migration:** none for a caller. A tool behind a parsing transport that already rejected
   duplicates still conforms. One that did not now conforms too, if it validates and evaluates the
   same parsed value. The grammar and its `$id` are unchanged.
-- **§2.1: rejecting `$exists` where the store conflates absent and null still implements `core`**
+- **§2.1: conformance no longer requires `core`**
   ([#61](https://github.com/OpenPredicate/open-predicate/issues/61),
-  [`decisions/0006`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0006-exists-on-stores-that-conflate-absent-and-null.md), proposed).
-  §2.1 required `core` in full, and `$exists` is in `core`. §4.2 recommended that a store that
-  cannot tell an absent field from a null one reject `$exists`. Read together, a typed-column
-  store, such as JPA over entity columns, could not conform at all. §2.1 now says that the
-  rejection, as `unsupported-operator`, still implements `core`, provided the implementation
-  documents which paths conflate the two states and which state each reports, and its capability
-  document leaves `$exists` out of those paths' `operators`. §4.2 says the rejection points at the
-  `$exists`. The conformance runner gains `--conflated <path>` to declare such a path (below).
-  **Migration:** none for a caller, who should already read a path's `operators` rather than
-  derive them from `profiles` (§2.2). An implementation that rejected `$exists` on such paths and
-  did not claim `core` may claim it now, if its capability document says so per path. One that
-  answers `$exists` correctly is unaffected. The grammar and its `$id` are unchanged.
+  [`decisions/0011`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0011-conformance-does-not-require-core.md), proposed,
+  superseding [`0006`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0006-exists-on-stores-that-conflate-absent-and-null.md)).
+  §2.1 required `core` in full, and §4.2 told a store that cannot tell an absent field from a null
+  one to reject `$exists`, which is in `core`. Every profile is now optional, `core` included. An
+  implementation may accept any subset of the operators, per path, and conforms if it implements
+  what it accepts exactly, rejects what it declines with `unsupported-operator`, and says which
+  operators it accepts in its capability document. A profile is still listed in `profiles` only
+  where it is implemented in full, `core` included. §2.2 gains `logicalOperators`, the logical
+  operators an endpoint accepts, absent meaning all four. §8's `unsupported-operator` now means
+  the operator isn't accepted where it was written, and SHOULD carry `acceptedOperators`. §4.2's
+  rejection of `$exists` is now an instance of the general rule.
+  **Migration:** a client that reads `operators` per path, as §2.2 already required, reads
+  `logicalOperators` too and changes nothing else. A client that assumed `core` on every
+  conforming endpoint must read the capability document. An implementation that declines part of
+  `core` conforms if it rejects what it declines and leaves `core` out of `profiles`. One that
+  implements `core` is unaffected. The grammar and its `$id` are unchanged.
 - **Two sentences clarified, with no change to any requirement**
   ([#46](https://github.com/OpenPredicate/open-predicate/issues/46)). The equality row of the
   §4.3 table now says that a `null` value is UNKNOWN rather than unequal, as §4.2 and §5.1

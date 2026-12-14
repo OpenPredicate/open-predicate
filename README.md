@@ -296,7 +296,7 @@ Not every backend can implement every operator, and silently ignoring a clause y
 
 `core` · `strings` · `regex` · `ranges` · `types` · `collections` · `refs` · `text`
 
-Implement `core` in full; take the rest whole or not at all. Reject unsupported operators with an `unsupported-operator` error, and publish what you accept through a capability document, at `GET {collection}/capabilities` or behind a `describedby` link. [SPEC.md §2](./SPEC.md#2-conformance).
+Accept any operators your backend can evaluate exactly, per field, and reject the rest with an `unsupported-operator` error. Publish what you accept through a capability document, at `GET {collection}/capabilities` or behind a `describedby` link. A profile, `core` included, is advertised only when you take all of it. [SPEC.md §2](./SPEC.md#2-conformance).
 
 ### Testing an implementation
 
