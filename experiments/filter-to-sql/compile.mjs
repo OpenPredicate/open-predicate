@@ -456,28 +456,71 @@ function columnAccessor(ctx, spec, label) {
  * when we are inside a $some/$every (SPEC §3.4). A path now addresses exactly
  * one position, so this always yields a plain accessor.
  */
-function resolveField(ctx, scope, rawPath, pointer) {
-  const segments = parsePath(rawPath, pointer);
+/** Keys as a path names them in the binding: escaped (SPEC §3.2), joined with dots. */
+function keyName(keys) {
+  return keys
+    .map((k) => {
+      const escaped = k.replace(/([.[\]\\])/g, "\\$1");
+      return escaped.startsWith("$") ? `$${escaped}` : escaped;
+    })
+    .join(".");
+}
 
-  if (scope.kind === "element") {
-    return { acc: docAccessor(ctx, scope.node, segments, rawPath) };
-  }
-
-  const fields = ctx.binding.fields;
+function keysOf(segments) {
   const keys = [];
   for (const s of segments) {
     if (s.key === undefined) break; // an index ends the bindable prefix
     keys.push(s.key);
   }
+  return keys;
+}
+
+/**
+ * Inside a quantifier a path names a member of each element, which is exposed on
+ * its own: under the array's path, a dot, and the member's path (SPEC §3.5), or
+ * by a subtree binding above it. `scope.within` is the array's name and
+ * `scope.open` whether a subtree binding already covers its elements.
+ */
+function resolveElementField(ctx, scope, segments, rawPath, pointer) {
+  const fields = ctx.binding.fields;
+  const keys = keysOf(segments);
+  let open = scope.open;
+  if (!open) {
+    let spec;
+    let take = keys.length;
+    for (; take >= 1; take -= 1) {
+      spec = fields[`${scope.within}.${keyName(keys.slice(0, take))}`];
+      if (spec) break;
+    }
+    const descends = spec && segments.slice(take).some((s) => s.key !== undefined);
+    if (!spec || (descends && !spec.subtree)) {
+      const prefix = `${scope.within}.`;
+      throw new QueryProblem(
+        "unknown-field",
+        `"${rawPath}" is not a queryable member of the elements of "${scope.within}"`,
+        pointer,
+        { queryableFields: Object.keys(fields).filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)) },
+      );
+    }
+    open = Boolean(spec.subtree);
+  }
+  const acc = docAccessor(ctx, scope.node, segments, rawPath);
+  acc.exposure = { name: `${scope.within}.${rawPath}`, open };
+  return { acc };
+}
+
+function resolveField(ctx, scope, rawPath, pointer) {
+  const segments = parsePath(rawPath, pointer);
+
+  if (scope.kind === "element") {
+    return resolveElementField(ctx, scope, segments, rawPath, pointer);
+  }
+
+  const fields = ctx.binding.fields;
+  const keys = keysOf(segments);
 
   for (let take = keys.length; take >= 1; take -= 1) {
-    const name = keys
-      .slice(0, take)
-      .map((k) => {
-        const escaped = k.replace(/([.[\]\\])/g, "\\$1");
-        return escaped.startsWith("$") ? `$${escaped}` : escaped;
-      })
-      .join(".");
+    const name = keyName(keys.slice(0, take));
     const spec = fields[name];
     if (!spec) continue;
 
@@ -509,7 +552,9 @@ function resolveField(ctx, scope, rawPath, pointer) {
     const prefix = parsePath(name, pointer);
     // A declared type describes the bound path itself, not what lies under it.
     const segs = [...prefix, ...rest];
-    return { acc: docAccessor(ctx, root, segs, rawPath, rest.length ? undefined : spec) };
+    const acc = docAccessor(ctx, root, segs, rawPath, rest.length ? undefined : spec);
+    acc.exposure = { name: rawPath, open: Boolean(spec.subtree) };
+    return { acc };
   }
 
   throw new QueryProblem(
@@ -860,8 +905,9 @@ function quantifier(ctx, acc, operand, pointer, level, op) {
     const alias = ctx.alias();
     const from = acc.each(alias);
     const node = ctx.dialect.element(alias);
+    const scope = { kind: "element", node, within: acc.exposure?.name ?? acc.label, open: acc.exposure?.open ?? false };
     const inner = quantifierTakesFilter(operand)
-      ? filterToSql(ctx, operand, { kind: "element", node }, pointer, level + 1)
+      ? filterToSql(ctx, operand, scope, pointer, level + 1)
       : constraintObjectToSql(
           ctx,
           { kind: "element", node },
