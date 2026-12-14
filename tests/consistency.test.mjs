@@ -161,3 +161,10 @@ test("the Agent Skill is well-formed, pinned to this grammar, and carries the RE
   assert.ok(block(skill), `${file} has no agents-md block`);
   assert.equal(block(skill), block(read("README.md")), "the skill's AGENTS.md block differs from the README's");
 });
+
+test("the schema's root $comment names the grammar version in its $id", () => {
+  const schema = JSON.parse(read("open-predicate-schema.json"));
+  const version = schema.$id.match(/\/v(\d+\.\d+\.\d+)\//)?.[1];
+  assert.ok(version, `no version in ${schema.$id}`);
+  assert.match(schema.$comment, new RegExp(`^Version ${version.replaceAll(".", "\\.")}\\.`));
+});
