@@ -1,6 +1,6 @@
 # 0004 — Duplicate member names behind a transport that parses, and rejections in tool calls
 
-**Status:** proposed · **Affects:** SPEC.md §2.3, §8 · **Grammar version:** unchanged
+**Status:** accepted (proposed 2026-12-13; accepted 2026-12-14 by the specification editor) · **Affects:** SPEC.md §2.3, §8 · **Grammar version:** unchanged
 
 ## Context
 

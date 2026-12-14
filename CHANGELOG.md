@@ -145,7 +145,7 @@ minor release may break compatibility, in which case the break is spelled out be
 
 - **§2.3's duplicate-member rule binds the component that parses the filter, and §8 covers tool
   calls** ([#63](https://github.com/OpenPredicate/open-predicate/issues/63),
-  [`decisions/0004`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0004-duplicate-members-behind-a-parsing-transport.md), proposed).
+  [`decisions/0004`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0004-duplicate-members-behind-a-parsing-transport.md), accepted).
   Over MCP, the JSON-RPC layer parses the message, and keeps the last of a repeated name, before
   the tool sees the filter. No mainstream MCP SDK can report the duplicate, and
   `examples/mcp-server` could not either. §2.3 now says that such a tool conforms without detecting
