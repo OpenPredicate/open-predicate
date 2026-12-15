@@ -1,6 +1,6 @@
 # 0013 — Exposing an array exposes its elements' members
 
-**Status:** proposed · **Supersedes:** 0008, before it was accepted · **Affects:** SPEC.md §2.2, §3.5, §8; `tools/generate-filter-schema.mjs` · **Grammar version:** unchanged
+**Status:** accepted (proposed 2026-12-15; accepted 2026-12-15 by the specification editor) · **Supersedes:** 0008, before it was accepted · **Affects:** SPEC.md §2.2, §3.5, §8; `tools/generate-filter-schema.mjs` · **Grammar version:** unchanged
 
 ## Context
 

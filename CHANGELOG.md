@@ -123,7 +123,7 @@ minor release may break compatibility, in which case the break is spelled out be
     path. An MCP server exposes it as a resource. The grammar is unchanged.
 - **Exposing an array exposes its elements' members**
   ([#57](https://github.com/OpenPredicate/open-predicate/issues/57),
-  [`decisions/0013`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0013-an-array-exposes-its-elements.md), proposed,
+  [`decisions/0013`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0013-an-array-exposes-its-elements.md), accepted,
   superseding [`decisions/0008`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0008-element-members-are-exposed-one-by-one.md), withdrawn).
   §3.5 now says that exposing `vaccinations` also exposes `vaccine` inside
   `{"vaccinations": {"$some": {"vaccine": …}}}`, at every depth. An array whose elements hold a
