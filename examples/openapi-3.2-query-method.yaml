@@ -92,8 +92,8 @@ paths:
       operationId: getPetCapabilities
       summary: What a pet filter may say
       description: |
-        The capability document of SPEC.md §2.2, which a conforming endpoint
-        must publish. It lists the profiles implemented in full, each queryable
+        The capability document of SPEC.md §2.2, which this endpoint publishes,
+        though the specification makes it optional. It lists the profiles implemented in full, each queryable
         path with its operators and value domain, and the limits of §7. The path
         is the collection's with `/capabilities` appended, so a client that
         knows the search endpoint finds it without being told.

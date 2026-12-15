@@ -86,7 +86,7 @@ Stated plainly, because these are the reasons to choose GraphQL and they are goo
 | --- | --- |
 | **Response shape follows the request** | The single hardest thing to reproduce. See §5. |
 | **One round trip across many resources** | A GraphQL document fetches pets, their shelters and their vaccinations together. Per-resource search endpoints do not. |
-| **One mandatory introspection format** | Every GraphQL server answers the same introspection query, which is why GraphiQL, codegen and federation work everywhere. [SPEC.md §2.2](./SPEC.md#22-capability-discovery)'s capability document is required, and found at `{collection}/capabilities` or by a `describedby` link, but each server's document describes only its own collections. There is no one query that every tool can send to every server. |
+| **One mandatory introspection format** | Every GraphQL server answers the same introspection query, which is why GraphiQL, codegen and federation work everywhere. [SPEC.md §2.2](./SPEC.md#22-capability-discovery)'s capability document is optional. Where there is one it is found at `{collection}/capabilities` or by a `describedby` link, but each server's document describes only its own collections. There is no one query that every tool can send to every server. |
 | **Federation** | Composing one graph from many services is a solved, productised problem there and an unsolved one here. |
 | **Subscriptions** | Out of scope entirely. |
 | **Mutations** | Out of scope entirely; this is a predicate language. |

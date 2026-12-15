@@ -45,7 +45,7 @@ Every profile is OPTIONAL, `core` included. An implementation MAY accept any sub
 
 - **An operator it accepts on a path, it implements there as §4 and §5 define it.** It MAY narrow an operand to the field's domain (§2.2), answering one outside it with `invalid-operand` (§8). It MUST NOT otherwise accept part of an operator, nor approximate one: answering `$exists` from a column that cannot tell an absent field from a null one is not conforming (§4.2).
 - **An operator it does not accept, it rejects** with an `unsupported-operator` error (§8) pointing at the clause. It MUST NOT silently ignore the clause: dropping a predicate from a filter widens the result set, which is the most dangerous possible failure mode for an authorization-adjacent filter.
-- **Its capability document says which operators it accepts** (§2.2): per path, in `operators`, and for the logical operators, in `logicalOperators`. A client learns there what it may write, before it writes anything.
+- **Where it publishes a capability document (§2.2), the document says which operators it accepts**: per path, in `operators`, and for the logical operators, in `logicalOperators`. A client learns there what it may write, before it writes anything. A client that has no document learns it from the rejection, whose `acceptedOperators` lists what is accepted where the clause was written (§8).
 
 A path that does not accept `$eq` does not accept the scalar shorthand either, which is `$eq` written without its operator (§4.7). Implicit AND (§4.4) is not an operator, and every implementation accepts it.
 
@@ -53,18 +53,18 @@ A profile is a claim. The capability document's `profiles` lists a profile only 
 
 ### 2.2 Capability discovery
 
-A conforming implementation MUST publish a capability document: which profiles and fields it accepts, and what each field holds. A client can't otherwise tell a filter that matched nothing from one that named a value outside a field's domain (below), and the safety limits of §7 and the collation of §5.5 have nowhere else to be stated. The generator (§6) writes the document from the same resource schema as the filter schema, so it costs an implementation that uses it nothing, and can't drift from the schema.
+An implementation MAY publish a capability document: which profiles and fields it accepts, and what each field holds. It is OPTIONAL, and conformance never depends on it. Where there is one, a client can tell a filter that matched nothing from one that named a value outside a field's domain (below), and learn the safety limits of §7 and the collation of §5.5. The generator (§6) writes the document from the same resource schema as the filter schema, so it costs an implementation that uses it nothing, and can't drift from the schema.
 
-A client finds the document without being told where it is:
+An implementation that publishes the document SHOULD put it where a client finds it without being told:
 
-- **Over HTTP**, the collection is the resource whose filter is being evaluated: `/pets` for `POST /pets/search`, or for `QUERY /pets`. The implementation MUST serve the document at one of two places, or both:
+- **Over HTTP**, the collection is the resource whose filter is being evaluated: `/pets` for `POST /pets/search`, or for `QUERY /pets`. The document is served at one of two places, or both:
   - `GET` on the collection's path with `/capabilities` appended (`GET /pets/capabilities`), answered `200` with a JSON body;
   - a URL of its choosing, named by a `describedby` link relation ([RFC 8288](https://www.rfc-editor.org/rfc/rfc8288)) in a `Link` header on the responses of the collection and of its search endpoint (`POST /pets/search`, or `QUERY /pets`), the `400` responses of §8 included.
 
   It SHOULD send the `describedby` link on those same responses even when it serves the default path. A client SHOULD try the link first, and `GET {collection}/capabilities` when there is none.
-- **Where the filter is an argument to a tool**, as in the Model Context Protocol, there is no collection URL to append to. The server MUST offer the document through the tool protocol itself: in MCP, as a resource with media type `application/json`, readable by `resources/read`. The tool's definition SHOULD name the resource's URI under the `_meta` key `tech.openpredicate/capabilities`, so a client goes from the tool to its document without listing resources. Where a server defines one tool per collection, each tool names its own document.
+- **Where the filter is an argument to a tool**, as in the Model Context Protocol, there is no collection URL to append to. The server offers the document through the tool protocol itself: in MCP, as a resource with media type `application/json`, readable by `resources/read`. The tool's definition SHOULD name the resource's URI under the `_meta` key `tech.openpredicate/capabilities`, so a client goes from the tool to its document without listing resources. Where a server defines one tool per collection, each tool names its own document.
 
-A client fetches the document on every cold start, so it SHOULD be cacheable. An HTTP implementation SHOULD send an `ETag` and answer a matching `If-None-Match` with `304 Not Modified`, and an MCP server SHOULD send `notifications/resources/updated` when the document changes, for a client that has subscribed to it. The document doesn't replace the recovery members of §8. A client that never fetched it still converges in one round trip.
+A client that uses the document fetches it on every cold start, so it SHOULD be cacheable. An HTTP implementation SHOULD send an `ETag` and answer a matching `If-None-Match` with `304 Not Modified`, and an MCP server SHOULD send `notifications/resources/updated` when the document changes, for a client that has subscribed to it. The document doesn't replace the recovery members of §8. A client that never fetched it still converges in one round trip.
 
 The shape:
 
@@ -258,7 +258,7 @@ These are different states and the language keeps them apart:
 
 `$exists` and `$isNull` are the only operators that are never UNKNOWN for the reason of absence — `$exists` is total, and `$isNull` is UNKNOWN only when the path resolves to nothing.
 
-Implementations backed by a store that cannot distinguish the two (many document stores, most SQL columns) MUST document which state they report and SHOULD reject `$exists` rather than approximate it. The rejection is an `unsupported-operator` error (§8) pointing at the `$exists`, and the path's `operators` leave `$exists` out (§2.2). Declining it is conforming, as declining any operator is (§2.1).
+Implementations backed by a store that cannot distinguish the two (many document stores, most SQL columns) MUST document which state they report and SHOULD reject `$exists` rather than approximate it.
 
 ### 4.3 Types and coercion
 
@@ -530,7 +530,7 @@ An implementation MUST reject a filter that exceeds a limit with `query-too-comp
 
 For `$regex`, a linear-time engine (RE2, Rust `regex`, Go `regexp`) is strongly RECOMMENDED over a backtracking one. Where that is not available, `$regex` SHOULD be left out of the advertised profiles entirely, and clients directed to `$like`, whose worst case is bounded.
 
-Fields backed by unindexed storage are their own denial-of-service surface. An implementation SHOULD restrict expensive operators to indexed fields through its capability document rather than accepting them and timing out.
+Fields backed by unindexed storage are their own denial-of-service surface. An implementation SHOULD decline expensive operators on unindexed fields (§2.1) rather than accepting them and timing out.
 
 **Operands are attacker-controlled and MUST NOT be interpolated into a backend query.** A filter
 compiles to a query, and every operand in it came from the caller. An implementation MUST pass
@@ -555,7 +555,7 @@ A rejected filter MUST be answered with status `400 Bad Request`, and the respon
 | --- | --- |
 | `malformed-query` | The body does not conform to the schema: unknown operator, wrong operand type, structural error. |
 | `unknown-field` | The path is well-formed but this endpoint does not expose it. |
-| `unsupported-operator` | The operator is part of the language but this endpoint does not accept it where it was written: it is not in that path's `operators`, or not in `logicalOperators` (§2.2). |
+| `unsupported-operator` | The operator is part of the language but this endpoint does not accept it where it was written: it is not among the operators accepted on that path, or the logical operators accepted, which a capability document lists in `operators` and `logicalOperators` (§2.2). |
 | `invalid-operand` | The operator is supported but the operand is not usable: an uncompilable `$regex`, a malformed `$like` escape, a value outside the field's domain. |
 | `query-too-complex` | A limit from §7 was exceeded. |
 
@@ -580,10 +580,10 @@ Content-Type: application/problem+json
 An error SHOULD carry whatever the client needs to build a correct filter on its next attempt, not only a statement of what was wrong. The member names below are the RECOMMENDED ones; an API expressing these in its own envelope keeps the information and adapts the naming:
 
 - `unknown-field` SHOULD carry a **`queryableFields`** member listing the paths this endpoint does expose. Without it, a client that guessed one field name wrong has no way to converge except by guessing again. Where the unknown path is inside a quantifier, the list is of the members its elements hold, written as they would be inside it: `["vaccine", "boosterDue"]`.
-- `unsupported-operator` SHOULD name the endpoint's advertised profiles, as above, and SHOULD carry an **`acceptedOperators`** member listing the operators accepted where the clause was written: that path's `operators`, or `logicalOperators` for a logical operator.
+- `unsupported-operator` SHOULD name the endpoint's advertised profiles, as above, and SHOULD carry an **`acceptedOperators`** member listing the operators accepted where the clause was written: those accepted on that path, or the logical operators accepted, for a logical operator. It is what tells a client with no capability document what it may write instead.
 - `invalid-operand` SHOULD carry an **`accepted`** member describing the field's domain — the `values`, `type` or `format` of §2.2 — whenever the operand was rejected for falling outside it.
 
-These members restate part of the capability document (§2.2) deliberately: a client that never fetched it can still recover in one round trip. Over HTTP, the response SHOULD also carry the `describedby` link to that document (§2.2), so a client that is now willing to fetch it does not have to guess where it is.
+These members restate part of the capability document (§2.2) deliberately: a client that never fetched it can still recover in one round trip. Where there is such a document, an HTTP response SHOULD also carry the `describedby` link to it (§2.2), so a client that is now willing to fetch it does not have to guess where it is.
 
 ```json
 {

@@ -1,6 +1,6 @@
 # 0010 — The capability document is required, and found at a known place
 
-**Status:** proposed · **Affects:** SPEC.md §2.1, §2.2, §8, §10 · **Grammar version:** unchanged
+**Status:** withdrawn (proposed 2026-12-14; superseded before acceptance by [`0014`](./0014-the-capability-document-is-optional.md), at the specification editor's request) · **Affects:** SPEC.md §2.1, §2.2, §8, §10 · **Grammar version:** unchanged
 
 ## Context
 
