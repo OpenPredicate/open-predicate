@@ -140,7 +140,7 @@ minor release may break compatibility, in which case the break is spelled out be
     record paths must skip the entries that have `within`. The grammar is unchanged.
 - **§5.3: an empty range is FALSE for every record**
   ([#44](https://github.com/OpenPredicate/open-predicate/issues/44),
-  [`decisions/0012`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0012-an-empty-range-is-false.md), proposed,
+  [`decisions/0012`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0012-an-empty-range-is-false.md), accepted,
   superseding [`decisions/0005`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0005-empty-range-is-unknown-when-missing.md), withdrawn).
   "If `lo > hi` the range is empty and the result is FALSE" could be read as overriding §5's rule
   that an operator on a path that resolved to nothing is UNKNOWN, or as giving way to it. §5.3 now
