@@ -257,18 +257,17 @@ test("an answer is still checked against expect, whatever the document declines"
   assert.deepEqual(failedIds(outcome), ["c02"]);
 });
 
-test("inside a quantifier a path is looked up by the name §3.5 gives it", async () => {
+test("inside a quantifier a rejection can't be matched against the document, and fails (§3.5)", async () => {
   const collections = JSON.parse(readFileSync(join(root, "conformance", "collections.json"), "utf8"));
   const key = new Map(collections.vectors.map((v) => [JSON.stringify(v.filter), v.expect]));
   const evaluate = (_records, filter) => {
     if (JSON.stringify(filter).includes('"boosterDue":{"$exists"')) throw problem("unsupported-operator", "/filter/vaccinations/$some/boosterDue/$exists");
     return key.get(JSON.stringify(filter));
   };
-  const caps = (without) => ({ ...capabilitiesFor(collections.records, without), fields: { ...capabilitiesFor(collections.records, without).fields, "vaccinations.boosterDue": { operators: CORE.filter((op) => !(without["vaccinations.boosterDue"] ?? []).includes(op)) } } });
-  const outcome = await runConformance(evaluate, collections, { capabilities: caps({ "vaccinations.boosterDue": ["$exists"] }) });
-  assert.equal(outcome.failed, 0);
-  assert.deepEqual(outcome.results.filter((r) => r.rejected).map((r) => r.id), ["b09", "b10"]);
-  assert.deepEqual(failedIds(await runConformance(evaluate, collections, { capabilities: caps({ vaccinations: ["$exists"] }) })), ["b09", "b10"]);
+  // Even a document that declines $exists on the array itself doesn't reach its elements' members.
+  for (const without of [{}, { vaccinations: ["$exists"] }]) {
+    assert.deepEqual(failedIds(await runConformance(evaluate, collections, { capabilities: capabilitiesFor(collections.records, without) })), ["b09", "b10"]);
+  }
 });
 
 test("clausesOf finds every operator through each member that holds a filter, a constraint or an operand", () => {

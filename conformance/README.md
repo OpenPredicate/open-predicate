@@ -68,8 +68,9 @@ it runs them. A vector then passes in either of two ways. The filter is answered
 `expect`, or it is rejected with `unsupported-operator` and a pointer to a clause the document
 declines: `/filter/microchip/$exists` where `microchip`'s `operators` leave out `$exists`,
 `/filter/$or` where `logicalOperators` leaves out `$or`, or `/filter/status` for a scalar
-shorthand where `status` leaves out `$eq`. Inside `$some` or `$every`, a path is looked up by the
-name §3.5 gives it: `vaccinations.boosterDue` for `b09` and `b10`. Any other rejection fails: a
+shorthand where `status` leaves out `$eq`. A member of an array's elements is exposed with the
+array and has no entry of its own (§3.5), so a rejection inside `$some` or `$every`, as of `b09`
+or `b10`, can't be matched and fails. Any other rejection fails too: a
 rejection with no document, a rejection of an operator the document lists, another condition, no
 pointer, or a pointer to some other clause.
 

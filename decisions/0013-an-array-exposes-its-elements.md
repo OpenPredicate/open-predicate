@@ -88,4 +88,6 @@ the note on `fields`. §8's `queryableFields` sentence now describes the members
 The generator follows the rules above, and its tests cover the private-member rule.
 `experiments/filter-to-sql` resolves element members against the array's binding, and
 `examples/http-server` reads `queryableFields` inside a quantifier from the generated filter
-schema, not the capability document.
+schema, not the capability document. The conformance runner's `--capabilities` finds no entry for
+an element member, so a rejection inside `$some` or `$every` fails rather than passing by
+rejection.

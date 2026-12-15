@@ -134,7 +134,8 @@ minor release may break compatibility, in which case the break is spelled out be
   `x-open-predicate: false`, or excluded, gets only those three operators, with a warning. It
   offers whole-array equality on an array of objects only when every member of its elements is
   described, and none on an object field. Every member of a vaccination is exposed, so the pet
-  example keeps `$some` and `$every` on `vaccinations`.
+  example keeps `$some` and `$every` on `vaccinations`. The conformance runner's `--capabilities`
+  has no element entries to match, so a rejection inside `$some` or `$every` fails.
   - **Migration:** an implementation that hid some element members while accepting `$some` on
     the array must stop offering the quantifiers and equality there, or expose those members. The
     grammar is unchanged.
