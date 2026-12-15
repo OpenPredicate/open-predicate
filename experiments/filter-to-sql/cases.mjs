@@ -397,6 +397,22 @@ export const CASES = [
     filter: { weightKg: { $nbetween: [1, 5] } },
     expect: ["p02", "p04", "p07", "p08", "p09"],
   },
+  {
+    group: "C. Null, missing and negation",
+    id: "c15",
+    title: "An empty range decided per record, by a field-reference bound",
+    filter: { "shelter.capacity": { $nbetween: [{ $field: "costCents" }, 10000] } },
+    expect: ["p01", "p02", "p03", "p04", "p05", "p06", "p07", "p08", "p09", "p10"],
+    note: "p04 has no shelter.capacity, but its costCents of 11000 makes the range empty, which is FALSE for any value (§5.3), so $nbetween is TRUE. Every other capacity lies below its lower bound.",
+  },
+  {
+    group: "C. Null, missing and negation",
+    id: "c16",
+    title: "An empty range is FALSE, not UNKNOWN, for a missing value",
+    filter: { "shelter.capacity": { $between: [{ $field: "costCents" }, 10000], $unknownAs: true } },
+    expect: [],
+    note: "$unknownAs: true would select p04 if its missing capacity were UNKNOWN. The range is empty there, so it is FALSE (§5.3).",
+  },
 
   // -------------------------------------------------------------------------
   {

@@ -32,7 +32,7 @@ the numbers and findings here are measured against v0.4.0.
 | --- | --- |
 | `compile.mjs` | the compiler: filter + binding → `{ sql, params, warnings }`, dialects `sqlite` and `postgres` |
 | `dataset.mjs` | 10 fixture records, and the two bindings the corpus is compiled under |
-| `cases.mjs` | 73 use cases, each with the row set SPEC.md says it should return |
+| `cases.mjs` | 75 use cases, each with the row set SPEC.md says it should return |
 | `harness.mjs` | an in-memory SQLite database, plus the ajv validation a server does first |
 | `compile.test.mjs` | the corpus, executed: 152 assertions |
 | `run.mjs` | command line — compile a filter, print the SQL, run the corpus, print the measurements |
@@ -116,8 +116,8 @@ Treat every Postgres claim below as reasoned, not tested.
 ## Results
 
 ```
-146/146 case-binding pairs match the hand-derived expectation.
-152 assertions pass (73 cases × 2 bindings + 6 structural tests).
+150/150 case-binding pairs match the hand-derived expectation.
+156 assertions pass (75 cases × 2 bindings + 6 structural tests).
 ```
 
 | | |
@@ -125,7 +125,7 @@ Treat every Postgres claim below as reasoned, not tested.
 | Operator names in `x-profiles` | 34 |
 | Compiled | 33 — every one except `$search` |
 | Faithful on both dialects | 31 — `$regex`/`$flags` are faithful on SQLite only |
-| Cases that compile | 63 of 73 |
+| Cases that compile | 65 of 75 |
 | Cases rejected at compile time, with the right §8 problem type | 9, plus `c09` in the column binding only |
 | Cases whose answer is legitimately binding-dependent | 1 (`c10`) |
 

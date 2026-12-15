@@ -1,6 +1,6 @@
 # 0005 — An empty range is FALSE only where a comparison could be made
 
-**Status:** proposed · **Affects:** SPEC.md §5.3 · **Grammar version:** unchanged
+**Status:** withdrawn (proposed 2026-12-14; superseded before acceptance by [`0012`](./0012-an-empty-range-is-false.md), at the specification editor's request) · **Affects:** SPEC.md §5.3 · **Grammar version:** unchanged
 
 ## Context
 

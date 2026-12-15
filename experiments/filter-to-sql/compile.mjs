@@ -676,7 +676,11 @@ function equality(ctx, scope, acc, operand, pointer, op) {
 }
 
 function ordering(ctx, scope, acc, operand, pointer, op) {
-  const side = readOperand(ctx, scope, operand, pointer);
+  return orderingSide(ctx, acc, readOperand(ctx, scope, operand, pointer), pointer, op);
+}
+
+/** `ordering`, given an operand `readOperand` has already read. */
+function orderingSide(ctx, acc, side, pointer, op) {
   if (side.kind === "unknown") return "NULL";
   if (side.kind === "field") {
     return compareField(ctx, acc, side.acc, SQL_OP[op], ORDERED, "NULL");
@@ -689,10 +693,57 @@ function ordering(ctx, scope, acc, operand, pointer, op) {
   return compareConst(ctx, acc, klass, SQL_OP[op], side.value, "NULL");
 }
 
+/**
+ * SPEC §5.3: `value >= lo AND value <= hi`, except that an empty range (`lo > hi`) is FALSE for
+ * every record, a missing, null or mistyped value included. Constant bounds are decided here; a
+ * bound given as a field reference is decided per record, and a reference that resolves to
+ * nothing leaves the bounds incomparable, so the expansion's UNKNOWN stands.
+ */
 function between(ctx, scope, acc, bounds, pointer) {
-  const lo = ordering(ctx, scope, acc, bounds[0], ptrJoin(pointer, 0), "$gte");
-  const hi = ordering(ctx, scope, acc, bounds[1], ptrJoin(pointer, 1), "$lte");
-  return `(${lo} AND ${hi})`;
+  const [loSide, hiSide] = bounds.map((b, i) => readOperand(ctx, scope, b, ptrJoin(pointer, i)));
+  // Parameters are positional, so each piece is built in the order it appears in the SQL, and a
+  // piece that is thrown away is never built.
+  const empty = emptyRange(ctx, loSide, hiSide);
+  if (empty === "TRUE") {
+    // A bound the field could never hold is still rejected (§4.3), empty range or not.
+    for (const [i, side] of [loSide, hiSide].entries()) {
+      checkOperandClass(acc, classOf(side.value), i === 0 ? "$gte" : "$lte", ptrJoin(pointer, i));
+    }
+    return "FALSE";
+  }
+  const lo = orderingSide(ctx, acc, loSide, ptrJoin(pointer, 0), "$gte");
+  const hi = orderingSide(ctx, acc, hiSide, ptrJoin(pointer, 1), "$lte");
+  const range = `(${lo} AND ${hi})`;
+  if (empty === "FALSE" || empty === "NULL") return range;
+  return `(CASE WHEN ${empty} THEN FALSE ELSE ${range} END)`;
+}
+
+/** `lo > hi` as SQL: "TRUE", "FALSE" or "NULL" when it is known at compile time. */
+function emptyRange(ctx, lo, hi) {
+  if (lo.kind === "unknown" || hi.kind === "unknown") return "NULL";
+  if (lo.kind === "const" && hi.kind === "const") {
+    const klass = classOf(lo.value);
+    if (klass !== classOf(hi.value) || !ORDERED.includes(klass)) return "NULL";
+    return compareValues(lo.value, hi.value) > 0 ? "TRUE" : "FALSE";
+  }
+  if (lo.kind === "field" && hi.kind === "field") return compareField(ctx, lo.acc, hi.acc, ">", ORDERED, "NULL");
+  if (lo.kind === "field") {
+    const klass = classOf(hi.value);
+    return ORDERED.includes(klass) ? compareConst(ctx, lo.acc, klass, ">", hi.value, "NULL") : "NULL";
+  }
+  const klass = classOf(lo.value);
+  return ORDERED.includes(klass) ? compareConst(ctx, hi.acc, klass, "<", lo.value, "NULL") : "NULL";
+}
+
+/** Numbers numerically, strings by Unicode code point (SPEC §5.2). */
+function compareValues(a, b) {
+  if (typeof a === "number") return a - b;
+  const x = [...a], y = [...b];
+  for (let i = 0; i < Math.min(x.length, y.length); i += 1) {
+    const d = x[i].codePointAt(0) - y[i].codePointAt(0);
+    if (d !== 0) return d;
+  }
+  return x.length - y.length;
 }
 
 /**

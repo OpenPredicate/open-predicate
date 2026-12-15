@@ -13,7 +13,7 @@ nothing here depends on JavaScript.
 | [`core.json`](./core.json) | `core` | every `core` operator, three-valued logic (§4.1), missing versus null (§4.2), implicit AND (§4.4), structural equality with array and object operands (§5.1), hostile operands (§7) |
 | [`strings.json`](./strings.json) | `strings` | whole-value patterns, `_` and an escaped `%` (§5.5), literal substrings (§5.6), non-string values |
 | [`regex.json`](./regex.json) | `regex` | unanchored matching, `$flags` (§5.7), non-string values |
-| [`ranges.json`](./ranges.json) | `ranges` | inclusive bounds, `$nbetween` over a missing field, an empty range (`lo > hi`) against present, missing, null and mistyped values (§5.3) |
+| [`ranges.json`](./ranges.json) | `ranges` | inclusive bounds, `$nbetween` over a missing field, an empty range (`lo > hi`), FALSE against present, missing, null and mistyped values alike (§5.3) |
 | [`types.json`](./types.json) | `types` | `integer` versus `number`, `null` versus absent (§5.10) |
 | [`collections.json`](./collections.json) | `collections` | the quantifier table, empty arrays (§5.8), quantifier scope (§5.9) |
 | [`refs.json`](./refs.json) | `refs` | field references, one resolving to nothing, `$literal` (§5.11) |
