@@ -30,14 +30,25 @@ minor release may break compatibility, in which case the break is spelled out be
   ([open-predicate-python](https://github.com/OpenPredicate/open-predicate-python)) showed.
 - **`conformance --profile <name>`** runs one profile's vectors. Without it, the runner still runs
   `core`.
-- **`conformance --conflated <path>`** declares a path whose store cannot tell absent from null
-  ([#61](https://github.com/OpenPredicate/open-predicate/issues/61)). A vector that uses `$exists`
-  on that path then also passes when the filter is rejected with `unsupported-operator` at that
-  `$exists`, as §2.1 now allows. An answer is still checked against `expect`. Any other rejection,
-  and any rejection of another vector, still fails. The runner reads the condition and pointer
-  from a thrown error's `type` and `pointer`, or `problem.type` and `problem.pointer`, or from the
-  body of a non-2xx response. `runConformance(evaluate, suite, { conflated })` takes the same list.
-  The JSON report gains `conflated` and `rejected`.
+- **`conformance --capabilities <file|url>`** checks rejections against the implementation's
+  capability document ([#61](https://github.com/OpenPredicate/open-predicate/issues/61),
+  [`decisions/0011`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0011-conformance-does-not-require-core.md)).
+  §2.1 lets an implementation decline any operator. With the document, a vector also passes when
+  the filter is rejected with `unsupported-operator` and a pointer to a clause the document
+  declines: an operator missing from that path's `operators`, a logical operator missing from
+  `logicalOperators`, or a scalar shorthand, as `$eq`. Any other rejection fails, and without the
+  document every rejection does. An answer is still checked against `expect`. The report says
+  whether the profile can be listed in `profiles`, which it can only when no vector passed by
+  rejection. The runner reads the condition and pointer from a thrown error's `type` and
+  `pointer`, or `problem.type` and `problem.pointer`, or from the body of a non-2xx response.
+  `runConformance(evaluate, suite, { capabilities })` takes the document, and `clausesOf(filter)`
+  lists the clauses it can be checked against. The JSON report gains `capabilities`, `rejected`
+  and `claimable`.
+- **The generator no longer requires `core`**
+  ([`decisions/0011`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0011-conformance-does-not-require-core.md)).
+  `--profiles strings` is accepted, and a narrowed `core` is warned about like any other narrowed
+  profile. Where the selection drops a logical operator, the capability document carries
+  `logicalOperators`. Otherwise the output is byte-identical.
 - **A search endpoint over HTTP**, in `examples/http-server/`: `POST /pets/search` as
   `examples/openapi-3.1-post-search.yaml` describes it, on `node:http` with no framework. It
   rejects duplicate member names (§2.3). It validates against the grammar and then the generated
@@ -73,7 +84,7 @@ minor release may break compatibility, in which case the break is spelled out be
 
 - **The grammar moves to `v0.8.0`, which accepts the same filters and reports errors better**
   ([#1](https://github.com/OpenPredicate/open-predicate/issues/1),
-  [`decisions/0009`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0009-constraint-is-routed-by-type.md), proposed).
+  [`decisions/0009`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0009-constraint-is-routed-by-type.md), accepted).
   The schema's `$id` is now `https://openpredicate.tech/schema/v0.8.0/open-predicate-schema.json`.
   `Constraint` chose between a scalar and a constraint object with `anyOf`, so a validator reported
   both branches: `{"address": {"city": "Athens"}}` was also told it `must be
@@ -86,7 +97,7 @@ minor release may break compatibility, in which case the break is spelled out be
     expects `anyOf: [value, constraint]` on a scalar field reads `then` and `else` instead.
 - **The scalar shorthand is a normalisation step, and the explicit form is canonical**
   ([#1](https://github.com/OpenPredicate/open-predicate/issues/1),
-  [`decisions/0009`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0009-constraint-is-routed-by-type.md), proposed).
+  [`decisions/0009`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0009-constraint-is-routed-by-type.md), accepted).
   A new §4.7 defines the shorthand, which §5.1 defined before. The JSON type decides whether a
   constraint is a scalar or a constraint object. The shorthand is normalised to `$eq` before
   evaluation, and a component that inspects a filter without evaluating it MUST normalise first or
@@ -129,7 +140,7 @@ minor release may break compatibility, in which case the break is spelled out be
     grammar is unchanged.
 - **§5.3: an empty range is FALSE for every record**
   ([#44](https://github.com/OpenPredicate/open-predicate/issues/44),
-  [`decisions/0012`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0012-an-empty-range-is-false.md), proposed,
+  [`decisions/0012`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0012-an-empty-range-is-false.md), accepted,
   superseding [`decisions/0005`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0005-empty-range-is-unknown-when-missing.md), withdrawn).
   "If `lo > hi` the range is empty and the result is FALSE" could be read as overriding §5's rule
   that an operator on a path that resolved to nothing is UNKNOWN, or as giving way to it. §5.3 now
@@ -184,7 +195,7 @@ minor release may break compatibility, in which case the break is spelled out be
   reconstructed by the prose-only run.
 - **GOVERNANCE.md: correcting a factual status line is editorial**
   ([#16](https://github.com/OpenPredicate/open-predicate/issues/16),
-  [`decisions/0007`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0007-governance-factual-corrections-are-editorial.md), proposed).
+  [`decisions/0007`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0007-governance-factual-corrections-are-editorial.md), accepted).
   GOVERNANCE.md said there was "exactly one record" after a second had been merged, and fixing it
   took a decision record, because every change to the document was normative. A correction to a
   count or a list of what exists is now editorial. What the document requires, and the
@@ -193,6 +204,11 @@ minor release may break compatibility, in which case the break is spelled out be
   **Migration:** none.
 
 ### Fixed
+
+- **The generator offered the scalar shorthand on a field without `$eq`.** With
+  `--drop-operators $eq`, or `--operators` leaving it out, a scalar field still took
+  `{"status": "open"}`, which is `$eq` written without its operator (§4.7). The schema then accepted
+  a filter the endpoint had declined. Such a field now takes the constraint object form only.
 
 - **The generator: defects found by porting it to Java**
   ([#62](https://github.com/OpenPredicate/open-predicate/issues/62)). Each changes the output only

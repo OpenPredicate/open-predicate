@@ -290,7 +290,31 @@ test("profiles trim the operator set", () => {
 
 test("an unknown profile is refused rather than silently dropped", () => {
   assert.throws(() => generateFilterSchema(pet, { profiles: ["core", "geo"] }), /unknown profile "geo"/);
-  assert.throws(() => generateFilterSchema(pet, { profiles: ["strings"] }), /"core" profile is mandatory/);
+});
+
+test("core is optional, like every other profile (SPEC §2.1)", () => {
+  const { schema, capabilities, warnings } = generateFilterSchema(pet, { profiles: ["strings"] });
+  assert.deepEqual(capabilities.profiles, ["strings"]);
+  assert.deepEqual(capabilities.logicalOperators, []);
+  assert.deepEqual(capabilities.fields.name.operators, ["$like", "$nlike", "$ilike", "$nilike", "$startsWith", "$endsWith", "$contains"]);
+  assert.ok(!("$and" in schema.properties), "no logical operator is offered");
+  assert.ok(!warnings.some((m) => m.includes("conforming")), "declining core costs a claim, not conformance");
+});
+
+test("a dropped logical operator is stated in logicalOperators, and absent means all four", () => {
+  const { schema, capabilities } = generateFilterSchema(pet, { dropOperators: ["$or", "$nor"] });
+  assert.deepEqual(capabilities.logicalOperators, ["$and", "$not"]);
+  assert.ok(!("$or" in schema.properties) && "$and" in schema.properties);
+  assert.ok(!capabilities.profiles.includes("core"));
+  assert.ok(!("logicalOperators" in generateFilterSchema(pet).capabilities));
+});
+
+test("a field that doesn't offer $eq doesn't offer the scalar shorthand either (SPEC §2.1, §4.7)", () => {
+  const { schema } = generateFilterSchema(pet, { dropOperators: ["$eq"] });
+  assert.deepEqual(schema.properties.status, { $ref: schema.properties.status.$ref });
+  const validate = makeAjv().compile(schema);
+  assert.equal(validate({ status: "available" }), false, "the shorthand is $eq");
+  assert.equal(validate({ status: { $ne: "available" } }), true);
 });
 
 test("--descriptions trades tokens for prose", () => {
@@ -481,7 +505,7 @@ test("an operator whose dependency was dropped goes with it", () => {
 });
 
 test("the capability document claims only the profiles offered in full", () => {
-  // SPEC §2.1: a profile other than core is implemented in full or not at all.
+  // SPEC §2.1: a profile, core included, is listed only when implemented in full.
   // Narrowing the *schema* is always legal — it accepts fewer filters than the
   // grammar — but the profile claim is not survivable, and the per-field
   // operator lists are where the truth goes instead (§2.2).
@@ -494,11 +518,11 @@ test("the capability document claims only the profiles offered in full", () => {
   assert.ok(partial.warnings.some((m) => m.includes('"strings"') && m.includes("§2.1")));
 
   // Issue #11's second shape: a store that cannot implement $exists at all.
-  // core is mandatory, so what is left is not a conforming implementation, and
-  // the document must not say otherwise.
+  // It still conforms (SPEC §2.1), but it no longer offers all of core, and the
+  // document must not say otherwise.
   const noCore = generateFilterSchema(pet, { dropOperators: ["$exists"] });
   assert.ok(!noCore.capabilities.profiles.includes("core"));
-  assert.ok(noCore.warnings.some((m) => m.includes("not a conforming implementation")));
+  assert.ok(noCore.warnings.some((m) => m.includes('profile "core" is not offered in full ($exists excluded)')));
 });
 
 test("--no-shorthand gives scalars the object-only form", () => {

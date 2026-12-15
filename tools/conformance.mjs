@@ -2,8 +2,8 @@
  * conformance.mjs — run the conformance vectors against an implementation.
  *
  * Usage:
- *   open-predicate-generate conformance --module <file.mjs> [--profile <name> | --vectors <file.json>] [--conflated <path>]… [--json]
- *   open-predicate-generate conformance --url <endpoint>    [--profile <name> | --vectors <file.json>] [--conflated <path>]… [--json]
+ *   open-predicate-generate conformance --module <file.mjs> [--profile <name> | --vectors <file.json>] [--capabilities <file|url>] [--json]
+ *   open-predicate-generate conformance --url <endpoint>    [--profile <name> | --vectors <file.json>] [--capabilities <file|url>] [--json]
  *
  * From the registry: `npx @open-predicate/open-predicate conformance …`.
  *
@@ -17,21 +17,25 @@
  *           ranges, types, collections or refs. A profile's vectors use core operators too. text
  *           has none, because §5.12 leaves free-text matching to the server.
  * --vectors A vector file of your own, in conformance/vectors.schema.json's format.
- * --conflated <path>
- *           A path whose store cannot tell an absent field from a null one, such as a nullable
- *           SQL column. Repeat it for each such path. SPEC.md §4.2 recommends rejecting $exists
- *           there, and §2.1 lets that rejection conform to core. A vector that uses $exists on
- *           the path then also passes when the filter is rejected with unsupported-operator at
- *           that $exists. An answer is still checked against `expect`. The path is matched as the
- *           filter writes it: inside $some or $every that is the element's member (§3.4), so
- *           `boosterDue` names the one in {"vaccinations": {"$some": {"boosterDue": …}}}.
+ * --capabilities <file|url>
+ *           The capability document (SPEC.md §2.2) of the implementation under test, as a file or
+ *           a URL. SPEC.md §2.1 lets an implementation decline any operator, provided it rejects
+ *           it with unsupported-operator and its capability document leaves it out. With this
+ *           flag, a vector also passes when the filter is rejected with unsupported-operator and a
+ *           pointer to a clause the document declines: an operator missing from that path's
+ *           `operators`, a logical operator missing from `logicalOperators`, or a scalar
+ *           shorthand, as $eq. Inside $some or $every a path is looked up by the name §3.5 gives
+ *           it: `vaccinations.boosterDue` for {"vaccinations": {"$some": {"boosterDue": …}}}.
+ *           Without it, every rejection fails. An answer is always checked against `expect`.
  *           The runner reads a rejection from what the module throws, or from the body of a
  *           non-2xx response: an object with a `type` (a problem type URI or the bare condition)
  *           and a `pointer`, at the top level or under `problem`. The pointer may be into the
  *           request body (/filter/microchip/$exists) or into the filter (/microchip/$exists).
  * --json    One JSON object on stdout instead of the report.
  *
- * Exits 0 when every vector passes, 1 when any fails, 2 on a usage error.
+ * Exits 0 when every vector passes, 1 when any fails, 2 on a usage error. The report also says
+ * whether the profile can be listed in the capability document's `profiles`: only when every
+ * vector passed by answer, none by rejection.
  *
  * After the vectors it runs the first one again. A vector that damaged the store, as an
  * interpolated `DROP TABLE` would, then shows up as a failure of its own rather than as a run of
@@ -67,38 +71,79 @@ const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v)
 const isPath = (key) => !key.startsWith("$") || key.startsWith("$$");
 const pointerTo = (segments) => segments.map((s) => `/${String(s).replaceAll("~", "~0").replaceAll("/", "~1")}`).join("");
 
+const LOGICAL = ["$and", "$or", "$nor", "$not"];
+
+/** Whether a quantifier's operand is a Filter over the element's members rather than a constraint on it. */
+const isFilterShaped = (node) =>
+  Object.entries(node).some(([key, value]) => isPath(key) || key === "$and" || key === "$or" || key === "$nor" || (key === "$not" && isObject(value) && isFilterShaped(value)));
+const REFS = ["$field", "$literal"];
+
 /**
- * Every `$exists` in a filter: the path it is on, as the filter writes it, and a JSON Pointer to
- * it from the filter's root. Only members that hold filters or constraints are walked. An operand
- * such as a `$literal` object is data, and a key inside it is not a path.
+ * Every clause in a filter that an implementation could decline (SPEC.md §2.1): each operator,
+ * logical operator, scalar shorthand (as `$eq`, §4.7) and `$field` or `$literal` operand, with a
+ * JSON Pointer to it from the filter's root and the path it is on. `path` is the name the
+ * capability document gives it (§2.2, §3.5): a member of an array's elements is named by the
+ * array's path, a dot, and its path within the element. It is null for a logical operator, which
+ * is on no path. Only members that hold filters, constraints or operands are walked. A key inside a
+ * `$literal` object is data, not a path.
  */
-export function existsClauses(filter) {
+export function clausesOf(filter) {
   const found = [];
-  const inFilter = (node, at) => {
+  const named = (within, key) => (within === null ? key : `${within}.${key}`);
+  const inFilter = (node, at, within) => {
     if (!isObject(node)) return;
     for (const [key, value] of Object.entries(node)) {
       if (key === "$and" || key === "$or" || key === "$nor") {
-        if (Array.isArray(value)) value.forEach((member, i) => inFilter(member, [...at, key, i]));
-      } else if (key === "$not") inFilter(value, [...at, key]);
-      else if (isPath(key)) inConstraint(value, [...at, key], key);
-    }
-  };
-  // `path` is null for a constraint on a quantified element itself, which has no path.
-  const inConstraint = (node, at, path) => {
-    if (!isObject(node)) return;
-    for (const [key, value] of Object.entries(node)) {
-      if (key === "$exists" && path !== null) found.push({ path, pointer: pointerTo([...at, key]) });
-      else if (key === "$not") inConstraint(value, [...at, key], path);
-      else if (key === "$some" || key === "$every") {
-        // The operand is a Filter over the element's members or a constraint on the element.
-        // Walking it as both is safe: each walk only looks at the members its own shape allows.
-        inFilter(value, [...at, key]);
-        inConstraint(value, [...at, key], null);
+        found.push({ operator: key, path: null, pointer: pointerTo([...at, key]) });
+        if (Array.isArray(value)) value.forEach((member, i) => inFilter(member, [...at, key, i], within));
+      } else if (key === "$not") {
+        found.push({ operator: key, path: null, pointer: pointerTo([...at, key]) });
+        inFilter(value, [...at, key], within);
+      } else if (isPath(key)) {
+        const path = named(within, key);
+        if (isObject(value)) inConstraint(value, [...at, key], path);
+        else found.push({ operator: "$eq", path, pointer: pointerTo([...at, key]), shorthand: true });
       }
     }
   };
-  inFilter(filter, []);
+  const inOperand = (node, at, path) => {
+    if (Array.isArray(node)) node.forEach((member, i) => inOperand(member, [...at, i], path));
+    else if (isObject(node)) {
+      for (const key of REFS) if (Object.hasOwn(node, key)) found.push({ operator: key, path, pointer: pointerTo([...at, key]) });
+    }
+  };
+  const inConstraint = (node, at, path) => {
+    for (const [key, value] of Object.entries(node)) {
+      if (!key.startsWith("$")) continue;
+      found.push({ operator: key, path, pointer: pointerTo([...at, key]) });
+      if (key === "$not") {
+        if (isObject(value)) inConstraint(value, [...at, key], path);
+      } else if (key === "$some" || key === "$every") {
+        // The operand is a Filter over the element's members or a constraint on the element
+        // itself, which the capability document describes under the array's own path.
+        if (isObject(value)) {
+          if (isFilterShaped(value)) inFilter(value, [...at, key], path);
+          else inConstraint(value, [...at, key], path);
+        }
+      } else inOperand(value, [...at, key], path);
+    }
+  };
+  inFilter(filter, [], null);
   return found;
+}
+
+/**
+ * Whether a capability document declines `clause`, or a reason it can't tell. A path the
+ * document doesn't list would be an unknown-field, not an unsupported-operator.
+ */
+function declines(capabilities, clause) {
+  if (clause.path === null) {
+    const accepted = capabilities.logicalOperators ?? LOGICAL;
+    return accepted.includes(clause.operator) ? `the capability document lists ${clause.operator} in logicalOperators` : true;
+  }
+  const entry = capabilities.fields?.[clause.path];
+  if (!isObject(entry) || !Array.isArray(entry.operators)) return `the capability document has no field "${clause.path}"`;
+  return entry.operators.includes(clause.operator) ? `the capability document lists ${clause.operator} for "${clause.path}"` : true;
 }
 
 /** The §8 condition and pointer a rejection carries, or null when it carries no condition. */
@@ -117,16 +162,14 @@ const messageOf = (error) => (error instanceof Error ? error.message : isObject(
  * Runs every vector through `evaluate` and reports each one. Never throws for a failing
  * implementation: a throw, a rejection or a malformed answer is that vector's failure.
  *
- * `conflated` lists the paths whose store cannot tell absent from null (SPEC.md §2.1, §4.2). A
- * vector that uses `$exists` on one of them also passes when the filter is rejected with
- * `unsupported-operator` at one of those `$exists` clauses. Any other rejection still fails.
+ * `capabilities` is the implementation's capability document (SPEC.md §2.2). With it, a vector
+ * also passes when the filter is rejected with `unsupported-operator` at a clause the document
+ * declines (§2.1). Any other rejection fails, and without the document every rejection does.
  */
-export async function runConformance(evaluate, suite, { conflated = [] } = {}) {
-  const declared = new Set(conflated);
+export async function runConformance(evaluate, suite, { capabilities } = {}) {
   const results = [];
   const once = async (vector, label = vector.id) => {
     const result = { id: label, title: vector.title, sections: vector.sections ?? [], expected: [...vector.expect].sort() };
-    const excusable = existsClauses(vector.filter).filter((c) => declared.has(c.path));
     try {
       // A fresh copy each time, so an implementation that mutates its input cannot leak state
       // from one vector into the next.
@@ -135,17 +178,15 @@ export async function runConformance(evaluate, suite, { conflated = [] } = {}) {
     } catch (error) {
       result.pass = false;
       result.error = messageOf(error);
-      const rejection = excusable.length ? rejectionOf(error) : null;
+      const rejection = rejectionOf(error);
       if (rejection) {
-        const at = excusable.find((c) => rejection.pointer === c.pointer || rejection.pointer === `/filter${c.pointer}`);
-        if (at && rejection.condition === "unsupported-operator") {
+        const why = excuse(rejection, vector.filter, capabilities);
+        if (why === true) {
+          const at = clauseAt(vector.filter, rejection.pointer);
           result.pass = true;
-          result.rejected = { condition: rejection.condition, pointer: rejection.pointer, path: at.path };
+          result.rejected = { condition: rejection.condition, pointer: rejection.pointer, operator: at.operator, path: at.path };
           delete result.error;
-        } else {
-          const want = excusable.map((c) => `/filter${c.pointer}`).join(" or ");
-          result.error += ` (on the conflated path "${excusable[0].path}" this vector may be rejected only with unsupported-operator at ${want}; this was ${rejection.condition} at ${rejection.pointer ?? "no pointer"})`;
-        }
+        } else result.error += ` (${why})`;
       }
     }
     return result;
@@ -153,15 +194,30 @@ export async function runConformance(evaluate, suite, { conflated = [] } = {}) {
   for (const vector of suite.vectors) results.push(await once(vector));
   const recheck = await once(suite.vectors[0], `${suite.vectors[0].id} (again, after every other vector)`);
   results.push(recheck);
+  const failed = results.filter((r) => !r.pass).length;
+  const rejected = results.filter((r) => r.rejected).length;
   return {
     profile: suite.profile,
     grammar: suite.grammar,
-    conflated: [...declared],
-    passed: results.filter((r) => r.pass).length,
-    rejected: results.filter((r) => r.rejected).length,
-    failed: results.filter((r) => !r.pass).length,
+    capabilities: capabilities !== undefined,
+    passed: results.length - failed,
+    rejected,
+    failed,
+    claimable: failed === 0 && rejected === 0,
     results,
   };
+}
+
+const clauseAt = (filter, pointer) =>
+  typeof pointer === "string" ? clausesOf(filter).find((c) => pointer === c.pointer || pointer === `/filter${c.pointer}`) : undefined;
+
+/** True when a rejection passes the vector, or why it doesn't. */
+function excuse(rejection, filter, capabilities) {
+  if (rejection.condition !== "unsupported-operator") return `only an unsupported-operator rejection can pass a vector; this was ${rejection.condition}`;
+  const at = clauseAt(filter, rejection.pointer);
+  if (!at) return `the pointer ${rejection.pointer ?? "(none)"} is not at an operator of this filter`;
+  if (capabilities === undefined) return `declining ${at.operator} conforms only where the capability document leaves it out; pass --capabilities to check`;
+  return declines(capabilities, at);
 }
 
 /** An `evaluate` that asks an HTTP endpoint. */
@@ -193,13 +249,13 @@ export async function moduleEvaluator(path) {
   return evaluate;
 }
 
-function report({ profile, grammar, conflated, passed, rejected, failed, results }) {
+function report({ profile, grammar, capabilities, passed, rejected, failed, claimable, results }, source) {
   const lines = [`OpenPredicate conformance: profile ${profile}, grammar ${grammar}`];
-  if (conflated.length) lines.push(`Paths declared to conflate absent and null: ${conflated.join(", ")}`);
+  if (capabilities) lines.push(`Rejections checked against the capability document ${source}`);
   lines.push("");
   for (const r of results) {
     if (r.pass) {
-      lines.push(`ok    ${r.id}  ${r.title}${r.rejected ? `  (rejected: ${r.rejected.condition} at ${r.rejected.pointer})` : ""}`);
+      lines.push(`ok    ${r.id}  ${r.title}${r.rejected ? `  (declined ${r.rejected.operator}${r.rejected.path === null ? "" : ` on ${r.rejected.path}`}: ${r.rejected.condition} at ${r.rejected.pointer})` : ""}`);
       continue;
     }
     lines.push(`FAIL  ${r.id}  ${r.title}${r.sections.length ? `  (SPEC.md ${r.sections.join(", ")})` : ""}`);
@@ -209,8 +265,23 @@ function report({ profile, grammar, conflated, passed, rejected, failed, results
       lines.push(`        actual:   ${JSON.stringify(r.actual)}`);
     }
   }
-  lines.push("", `${passed} passed${rejected ? ` (${rejected} by rejecting $exists on a conflated path)` : ""}, ${failed} failed`);
+  lines.push("", `${passed} passed${rejected ? ` (${rejected} by rejection)` : ""}, ${failed} failed`);
+  lines.push(
+    claimable
+      ? `"${profile}" can be listed in the capability document's profiles.`
+      : `"${profile}" can't be listed in profiles (SPEC.md §2.1): ${failed ? "a vector failed" : "a vector passed only by declining an operator"}.`,
+  );
   return `${lines.join("\n")}\n`;
+}
+
+/** A capability document from a file or an http(s) URL. */
+export async function loadCapabilities(source) {
+  if (/^https?:\/\//.test(source)) {
+    const response = await fetch(source, { headers: { accept: "application/json" } });
+    if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${source}`);
+    return response.json();
+  }
+  return JSON.parse(readFileSync(source, "utf8"));
 }
 
 /** The CLI. Returns the exit code rather than exiting, so it can be tested in-process. */
@@ -219,7 +290,7 @@ export async function conformanceMain(argv, { stdout = process.stdout, stderr = 
   try {
     ({ values } = parseArgs({
       args: argv,
-      options: { module: { type: "string" }, url: { type: "string" }, vectors: { type: "string" }, profile: { type: "string" }, conflated: { type: "string", multiple: true }, json: { type: "boolean" }, help: { type: "boolean", short: "h" } },
+      options: { module: { type: "string" }, url: { type: "string" }, vectors: { type: "string" }, profile: { type: "string" }, capabilities: { type: "string" }, json: { type: "boolean" }, help: { type: "boolean", short: "h" } },
     }));
   } catch (error) {
     stderr.write(`${error.message}\n`);
@@ -243,13 +314,15 @@ export async function conformanceMain(argv, { stdout = process.stdout, stderr = 
   }
   const suite = JSON.parse(readFileSync(values.vectors ?? join(VECTORS_DIR, `${values.profile ?? "core"}.json`), "utf8"));
   let evaluate;
+  let capabilities;
   try {
     evaluate = values.module ? await moduleEvaluator(values.module) : httpEvaluator(values.url);
+    if (values.capabilities) capabilities = await loadCapabilities(values.capabilities);
   } catch (error) {
     stderr.write(`conformance: ${error.message}\n`);
     return 2;
   }
-  const outcome = await runConformance(evaluate, suite, { conflated: values.conflated ?? [] });
-  stdout.write(values.json ? `${JSON.stringify(outcome)}\n` : report(outcome));
+  const outcome = await runConformance(evaluate, suite, { capabilities });
+  stdout.write(values.json ? `${JSON.stringify(outcome)}\n` : report(outcome, values.capabilities));
   return outcome.failed === 0 ? 0 : 1;
 }

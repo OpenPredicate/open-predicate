@@ -86,6 +86,8 @@ const REACHES_ELEMENTS = ["$some", "$every", "$hasAll", "$eq", "$ne", "$in", "$n
 /** SPEC §7's RECOMMENDED defaults, published through the capability document (§2.2). */
 const DEFAULT_LIMITS = { maxDepth: 10, maxClauses: 100, maxSetLength: 1000 };
 
+/** The logical operators, which no path's `operators` can state (SPEC §2.2). */
+const LOGICAL = ["$and", "$or", "$nor", "$not"];
 /** Formats whose values are opaque tokens: substring matching on them is noise. */
 const OPAQUE_FORMATS = new Set(["uuid", "uri", "iri", "email", "ipv4", "ipv6", "duration"]);
 /** Formats whose lexicographic order coincides with their natural order (SPEC §5.2). */
@@ -698,8 +700,10 @@ function emitConstraint(ctx, field, prefix) {
   // (SPEC §4.7): an object is a constraint object, and anything else is the
   // shorthand's value. if/then/else reports only the branch the type selects,
   // where anyOf reported both. --no-shorthand gives scalars the object-only
-  // form arrays and objects already have.
-  if (field.kind === "scalar" && ctx.opts.shorthand) {
+  // form arrays and objects already have. The shorthand is $eq written without
+  // its operator, so a field that doesn't offer $eq doesn't offer it either
+  // (SPEC §2.1).
+  if (field.kind === "scalar" && ctx.opts.shorthand && offered.includes("$eq")) {
     return { if: { type: "object" }, then: { $ref: `#/$defs/${name}` }, else: valueRef() };
   }
   return { $ref: `#/$defs/${name}` };
@@ -898,6 +902,8 @@ function buildCapabilities(ctx, options) {
     queryLanguage: ctx.grammar.$id,
     ...(options.id ? { filterSchema: options.id } : {}),
     profiles: ctx.opts.complete,
+    // SPEC §2.2: absent means all four, so it is written only when one is declined.
+    ...(LOGICAL.every((op) => ctx.enabled.has(op)) ? {} : { logicalOperators: LOGICAL.filter((op) => ctx.enabled.has(op)) }),
     fields,
     limits: ctx.opts.limits,
   };
@@ -975,20 +981,16 @@ function selectOperators(grammar, profiles, options, warn) {
 
   if (enabled.size === 0) throw new Error("the selection leaves no operators enabled");
 
-  // Which profiles survive as *claims*. SPEC §2.1: a profile other than core is
-  // implemented in full or not at all, so a profile missing an operator is no
-  // longer on offer — the per-field `operators` lists carry what is.
+  // Which profiles survive as *claims*. SPEC §2.1: a profile, core included, is
+  // listed only when it is implemented in full, so a profile missing an operator
+  // is no longer claimed — the per-field `operators` lists carry what is offered.
   const requested = new Set(profiles.flatMap((p) => byProfile[p]));
   const excluded = [...requested].filter((op) => !enabled.has(op));
   const complete = profiles.filter((p) => byProfile[p].every((op) => enabled.has(op)));
   for (const p of profiles) {
     if (complete.includes(p)) continue;
     const missing = byProfile[p].filter((op) => !enabled.has(op));
-    warn(
-      p === "core"
-        ? `the "core" profile is incomplete (${missing.join(", ")} excluded). SPEC §2.1 requires core in full, so this endpoint is not a conforming implementation; the capability document will not claim core.`
-        : `profile "${p}" is not offered in full (${missing.join(", ")} excluded), so it is omitted from the capability document's profiles (SPEC §2.1).`,
-    );
+    warn(`profile "${p}" is not offered in full (${missing.join(", ")} excluded), so it is omitted from the capability document's profiles (SPEC §2.1).`);
   }
 
   return { enabled, complete, excluded };
@@ -1034,7 +1036,6 @@ function prepare(resource, options) {
   for (const p of profiles) {
     if (!known.includes(p)) throw new Error(`unknown profile "${p}"; the grammar defines ${known.join(", ")}`);
   }
-  if (!profiles.includes("core")) throw new Error(`the "core" profile is mandatory (SPEC §2.1)`);
 
   if (options.maxFilterDepth !== undefined
       && (!Number.isInteger(options.maxFilterDepth) || options.maxFilterDepth < 1)) {

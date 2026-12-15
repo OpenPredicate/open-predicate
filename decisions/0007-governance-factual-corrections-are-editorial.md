@@ -1,6 +1,6 @@
 # 0007 — Correcting a factual status line in GOVERNANCE.md is editorial
 
-**Status:** proposed · **Affects:** GOVERNANCE.md · **Grammar version:** unchanged
+**Status:** accepted (proposed 2026-12-14; accepted 2026-12-15 by the specification editor) · **Affects:** GOVERNANCE.md · **Grammar version:** unchanged
 
 ## Context
 
