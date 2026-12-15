@@ -168,6 +168,9 @@ components:
         profiles:
           type: array
           items: { type: string }
+        logicalOperators:
+          type: array
+          items: { type: string, enum: [$and, $or, $nor, $not] }
         fields:
           type: object
           additionalProperties:
@@ -183,7 +186,6 @@ components:
               itemValues: { type: array }
               nullable: { type: boolean }
               description: { type: string }
-              within: { type: string }
         limits:
           type: object
           additionalProperties: { type: integer }

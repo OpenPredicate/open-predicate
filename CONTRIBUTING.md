@@ -85,7 +85,8 @@ If you maintain a filter evaluator — anything in the `$eq`/`$in`/`$and` family
 most of the way to conforming, and the specification is built to let you say so honestly rather than
 all-or-nothing. [SPEC.md §2.1](./SPEC.md) requires only that you:
 
-- implement the `core` profile in full;
+- implement every operator you accept exactly as §4 and §5 define it, never an approximation of
+  it. Every profile is optional, `core` included;
 - advertise **only** the profiles you implement completely, stating anything partial per-field
   through the `operators` member of §2.2 instead;
 - reject an operator you do not support with an `unsupported-operator` error — never silently drop

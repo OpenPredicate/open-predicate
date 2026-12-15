@@ -49,6 +49,9 @@ const REJECTED = [
   ["a malformed $like escape", { filter: { name: { $like: "a\\b" } } }, "invalid-operand", "/filter/name/$like"],
   ["a trailing $like backslash", { filter: { name: { $ilike: "a\\\\\\" } } }, "invalid-operand", "/filter/name/$ilike"],
   ["nesting past maxDepth", { filter: Array.from({ length: 10 }).reduce((f) => ({ $not: f }), { neutered: true }) }, "query-too-complex", "/filter"],
+  // §7: a quantifier counts like any other clause, and so does what it holds.
+  ["clauses past maxClauses inside a quantifier", { filter: { vaccinations: { $some: { $or: Array.from({ length: 120 }, () => ({ vaccine: "rabies" })) } } } }, "query-too-complex", "/filter"],
+  ["nesting past maxDepth inside a quantifier", { filter: { vaccinations: { $some: Array.from({ length: 9 }).reduce((f) => ({ $not: f }), { vaccine: "rabies" }) } } }, "query-too-complex", "/filter"],
 ];
 
 for (const [name, body, condition, pointer] of REJECTED) {

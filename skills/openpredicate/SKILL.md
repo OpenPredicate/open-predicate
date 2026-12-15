@@ -37,8 +37,9 @@ from memory. If the project pins a newer grammar, follow that version's specific
      --capabilities pet.capabilities.json --out pet.filter.json
    ```
 
-   `--profiles` defaults to `core,strings,ranges,collections`. Offer only what your backend
-   implements in full: a profile is all or nothing (§2.1). Commit both outputs, and regenerate them
+   `--profiles` defaults to `core,strings,ranges,collections`. Offer only operators your backend
+   implements exactly, `core`'s included: every profile is optional, and a profile is listed in
+   `profiles` only when you implement all of it (§2.1). Commit both outputs, and regenerate them
    whenever the resource schema changes. Don't edit them by hand.
 3. **Put it in the API description.** OpenAPI 3.1: `POST /pets/search` with a request body whose
    `filter` property `$ref`s the generated schema. OpenAPI 3.2: the same body under the path item's
@@ -71,8 +72,8 @@ from memory. If the project pins a newer grammar, follow that version's specific
    npx @open-predicate/open-predicate conformance --module ./evaluate.mjs
    ```
 
-   That runs `core`. Add `--profile <name>` for each other profile you offer, because a profile
-   is all or nothing.
+   That runs `core`'s vectors. Add `--profile <name>` for each other profile you offer. If you
+   decline an operator, pass `--capabilities <file>` declaring it, so its vectors pass by rejection.
    `evaluate.mjs` exports `evaluate(records, filter)` returning the ids, or the records, that match.
    Load the records it is given into your store, or wrap a store already holding them. Every
    failure names the section that decides it. A wrong answer is a bug in the evaluator, not in the

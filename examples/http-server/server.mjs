@@ -18,7 +18,7 @@
  * JSON Pointer into the request body.
  *
  * `GET /pets/capabilities` serves the capability document, `../pet.capabilities.json`, which §2.2
- * requires, with an ETag so a client can revalidate it instead of fetching it again. Every response
+ * makes optional and this endpoint publishes, with an ETag so a client can revalidate it instead of fetching it again. Every response
  * from the collection, a 400 included, links to it with `Link: </pets/capabilities>; rel="describedby"`.
  * Requires `npm ci` (ajv).
  */
@@ -33,7 +33,7 @@ import _Ajv2020 from "ajv/dist/2020.js";
 import _addFormats from "ajv-formats";
 
 import { RECORDS } from "../mcp-server/pets.mjs";
-import { evaluate } from "./evaluate.mjs";
+import { evaluate, isFilterOperand } from "./evaluate.mjs";
 
 const Ajv2020 = _Ajv2020.default ?? _Ajv2020;
 const addFormats = _addFormats.default ?? _addFormats;
@@ -143,15 +143,39 @@ export function parseStrict(text) {
 // 2 and 3. Validation
 // ---------------------------------------------------------------------------
 
-/** Nesting depth and clause count, for the §7 limits. */
+/**
+ * Nesting depth and clause count, for the §7 limits. A quantifier counts like any other clause
+ * (§7): its operand is one level deeper, and the clauses inside it count toward the total.
+ */
 function measure(filter, depth = 1) {
   let max = depth;
   let clauses = 0;
+  const add = (m) => {
+    max = Math.max(max, m.depth);
+    clauses += m.clauses;
+  };
   for (const [key, member] of Object.entries(filter)) {
     clauses += 1;
     const nested = key === "$and" || key === "$or" || key === "$nor" ? member : key === "$not" ? [member] : [];
-    for (const inner of nested) {
-      const m = measure(inner, depth + 1);
+    for (const inner of nested) add(measure(inner, depth + 1));
+    if (!["$and", "$or", "$nor", "$not"].includes(key)) add(inConstraint(member, depth));
+  }
+  return { depth: max, clauses };
+}
+
+/** The quantifiers inside one field's constraint object, and what they hold. */
+function inConstraint(constraint, depth) {
+  let max = depth;
+  let clauses = 0;
+  if (constraint === null || typeof constraint !== "object" || Array.isArray(constraint)) return { depth: max, clauses };
+  for (const [op, operand] of Object.entries(constraint)) {
+    let m = null;
+    if (op === "$not") m = inConstraint(operand, depth);
+    else if ((op === "$some" || op === "$every") && operand !== null && typeof operand === "object") {
+      m = isFilterOperand(operand) ? measure(operand, depth + 1) : inConstraint(operand, depth + 1);
+      m = { depth: Math.max(m.depth, depth + 1), clauses: m.clauses };
+    }
+    if (m) {
       max = Math.max(max, m.depth);
       clauses += m.clauses;
     }

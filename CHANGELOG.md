@@ -7,6 +7,19 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ## [Unreleased]
 
+### Fixed
+
+- **`examples/http-server` didn't count quantifiers toward the §7 limits.** §7 says `$some` and
+  `$every` count toward the nesting-depth and clause limits like any other clause, but the
+  example's measure stopped at them, so 120 clauses inside one `$some` passed. It now counts a
+  quantifier's operand one level deeper and its clauses toward the total.
+- **Documents that still described 0.7.0's rules.** `CONTRIBUTING.md` asked for `core` in full,
+  the OpenAPI examples' capability schema still had `within` and lacked `logicalOperators`,
+  COMPARISON.md, the README and the example servers' comments called the capability document
+  required, and the skill called a profile all or nothing. SPEC.md's header said 0.4.0, its §8
+  and the README's `unsupported-operator` example had no `acceptedOperators`, and the README said
+  open-predicate-java isn't on Maven Central, where 0.1.0 is. None of these changes a requirement.
+
 ## [0.8.0] — 2026-12-15
 
 **The grammar moves to `v0.8.0`, and every open spec ambiguity is settled.** The new `$id` accepts
