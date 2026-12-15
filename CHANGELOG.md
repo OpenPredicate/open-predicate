@@ -7,6 +7,30 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-15
+
+**The grammar moves to `v0.8.0`, and every open spec ambiguity is settled.** The new `$id` accepts
+exactly the filters `v0.4.0` did. `Constraint` is now routed by type, so a validator reports only
+the branch a value's type selects, and the scalar shorthand stays, as a normalisation step with the
+explicit form canonical
+([`decisions/0009`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0009-constraint-is-routed-by-type.md)).
+`v0.4.0` stays published.
+
+Conformance now depends on the operators an implementation chooses to implement. Every profile is
+optional, `core` included, provided what is accepted is implemented exactly and what is declined is
+rejected
+([`decisions/0011`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0011-conformance-does-not-require-core.md)).
+The capability document stays optional, with a known place for it when there is one
+([`decisions/0014`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0014-the-capability-document-is-optional.md)).
+An empty range is FALSE for every record
+([`decisions/0012`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0012-an-empty-range-is-false.md)),
+and exposing an array exposes its elements' members
+([`decisions/0013`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0013-an-array-exposes-its-elements.md)).
+Conformance vectors now cover every optional profile but `text`, and the runner can check an
+implementation that declines operators. The changes a caller can see are an empty `$nbetween`
+matching records that lack the field, and `unsupported-operator` meaning "not accepted here"; each
+entry below has its migration note.
+
 ### Added
 
 - **Conformance vectors for every optional profile but `text`**
@@ -1078,6 +1102,7 @@ Initial research draft: `$and`, `$or`, `$not` over eight leaf condition types
 (`$eq`, `$ne`, `$in`, `$nin`, `$like`, `$nlike`, `$gt`/`$gte`/`$lt`/`$lte`/`$between`, `$isnull`),
 laid out as an OpenAPI `components.schemas` fragment.
 
+[0.8.0]: https://github.com/OpenPredicate/open-predicate/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/OpenPredicate/open-predicate/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/OpenPredicate/open-predicate/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/OpenPredicate/open-predicate/compare/v0.6.0...v0.6.1

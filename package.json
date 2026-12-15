@@ -1,6 +1,6 @@
 {
   "name": "@open-predicate/open-predicate",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "OpenPredicate — an open standard for JSON-encoded, SQL-flavoured predicates, described by a single JSON Schema: $ref it from OpenAPI, or inline it into an MCP tool's inputSchema.",
   "type": "module",
   "license": "MIT",
