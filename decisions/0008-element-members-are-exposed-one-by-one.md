@@ -1,6 +1,6 @@
 # 0008 — The members of an array's elements are exposed one by one
 
-**Status:** proposed · **Affects:** SPEC.md §2.2, §3.5, §8; `tools/generate-filter-schema.mjs` · **Grammar version:** unchanged
+**Status:** withdrawn (proposed 2026-12-14; superseded before acceptance by [`0013`](./0013-an-array-exposes-its-elements.md), at the specification editor's request) · **Affects:** SPEC.md §2.2, §3.5, §8; `tools/generate-filter-schema.mjs` · **Grammar version:** unchanged
 
 ## Context
 

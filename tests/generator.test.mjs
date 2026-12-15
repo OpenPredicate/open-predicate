@@ -380,23 +380,15 @@ test("an untyped property is skipped with a warning rather than guessed at", () 
   assert.ok(w.some((m) => m.includes("anything")));
 });
 
-/**
- * The constraint object a capability document's entry describes: a record path's, or, for an
- * entry `within` an array, the member's inside that array's element filter (SPEC §3.5).
- */
+/** The constraint object a capability document's entry describes. */
 function constraintFor(schema, caps, name) {
-  const deref = (node) => schema.$defs[(node.then ?? node).$ref.replace("#/$defs/", "")];
-  const within = caps.fields[name].within;
-  if (within === undefined) return deref(schema.properties[name]);
-  const array = constraintFor(schema, caps, within);
-  const element = deref(array.properties.$some ?? array.properties.$every);
-  return deref(element.properties[name.slice(within.length + 1)]);
+  const node = schema.properties[name];
+  return schema.$defs[(node.then ?? node).$ref.replace("#/$defs/", "")];
 }
 
 test("the capability document describes exactly the generated field set", () => {
   const fromSchema = Object.keys(generated.properties).filter((k) => !k.startsWith("$"));
-  const atTheRecord = Object.entries(capabilities.fields).filter(([, f]) => f.within === undefined).map(([k]) => k);
-  assert.deepEqual(atTheRecord.sort(), fromSchema.sort());
+  assert.deepEqual(Object.keys(capabilities.fields).sort(), fromSchema.sort());
   assert.equal(capabilities.queryLanguage, grammar.$id);
   assert.deepEqual(capabilities.fields.status.values, ["available", "pending", "sold"]);
   assert.equal(capabilities.fields.microchip.nullable, true);
@@ -806,7 +798,7 @@ function resolveOptionsFromConfig(config) {
 }
 
 // ---------------------------------------------------------------------------
-// #57: the members of an array's elements are exposed on their own (SPEC §3.5)
+// #57: exposing an array exposes its elements' members (SPEC §3.5)
 // ---------------------------------------------------------------------------
 
 const orders = {
@@ -827,35 +819,31 @@ const orders = {
   },
 };
 
-test("an element's members are published under the array's path, with within", () => {
-  const { schema, capabilities: caps } = generateFilterSchema(orders);
-  assert.deepEqual(Object.keys(caps.fields), ["orders", "orders.total", "orders.lines", "orders.lines.sku", "orders.lines.qty", "visits", "visits.at"]);
-  assert.equal(caps.fields["orders.total"].within, "orders");
-  assert.equal(caps.fields["orders.lines.sku"].within, "orders.lines");
-  assert.equal(caps.fields.orders.within, undefined);
+test("the capability document lists the record's paths, and an element's members come with their array", () => {
+  const { schema, capabilities: caps } = generateFilterSchema(pet);
+  assert.ok(!Object.keys(caps.fields).some((k) => k.startsWith("vaccinations.")), "an element member is listed on its own");
+  assert.ok(!Object.values(caps.fields).some((f) => "within" in f));
   assertCapabilitiesMatchSchema(schema, caps);
-  // The pet example: vaccinations' three members, each within vaccinations.
-  assert.deepEqual(
-    Object.entries(capabilities.fields).filter(([, f]) => f.within === "vaccinations").map(([k]) => k),
-    ["vaccinations.vaccine", "vaccinations.administeredAt", "vaccinations.boosterDue"],
-  );
+  const v = makeAjv().compile(schema);
+  assert.equal(v({ vaccinations: { $some: { vaccine: "rabies", boosterDue: { $exists: true } } } }), true);
+  assert.equal(v({ vaccinations: { $some: { vacine: "rabies" } } }), false, "a member the elements do not hold");
 });
 
-test("a private member of an element is not exposed, so the array offers no equality that would read it", () => {
-  const { schema, capabilities: caps } = generateFilterSchema(orders);
-  const v = makeAjv().compile(schema);
-  assert.ok(!("orders.internalNotes" in caps.fields));
-  assert.equal(v({ orders: { $some: { internalNotes: { $eq: "x" } } } }), false);
-  // orders' elements hold internalNotes, so no comparison of the whole array; visits' do not.
-  for (const op of ["$eq", "$ne"]) {
+test("an array whose elements hold a private member offers only $size, $exists and $isNull", () => {
+  const { schema, capabilities: caps, warnings: w } = generateFilterSchema(orders);
+  assertCapabilitiesMatchSchema(schema, caps);
+  assert.deepEqual(Object.keys(caps.fields), ["orders", "visits"]);
+  for (const op of ["$some", "$every", "$hasAll", "$eq", "$ne", "$in", "$nin"]) {
     assert.ok(!caps.fields.orders.operators.includes(op), `orders offers ${op}`);
-    assert.ok(caps.fields.visits.operators.includes(op), `visits lacks ${op}`);
   }
-  assert.equal(v({ orders: { $eq: [{ total: 1, internalNotes: "x" }] } }), false);
+  for (const op of ["$some", "$every", "$eq", "$ne"]) assert.ok(caps.fields.visits.operators.includes(op), `visits lacks ${op}`);
+  assert.ok(caps.fields.orders.operators.includes("$size"));
+  assert.ok(w.some((m) => m.includes('"orders": its elements hold a private member')), w.join("\n"));
+  const v = makeAjv().compile(schema);
+  assert.equal(v({ orders: { $some: { total: { $gt: 1 } } } }), false);
+  assert.equal(v({ orders: { $size: { $gte: 1 } } }), true);
   assert.equal(v({ visits: { $eq: [{ at: "2026-01-01" }] } }), true);
-  // An inner array whose elements are all exposed keeps its own.
-  assert.ok(caps.fields["orders.lines"].operators.includes("$eq"));
-  assert.deepEqual(Object.keys(schema.$defs).filter((d) => d.startsWith("I_orders")), [], "no operand left behind for the dropped $eq");
+  assert.deepEqual(Object.keys(schema.$defs).filter((d) => /^(F|I|V)_orders/.test(d)), [], "nothing left behind for the dropped operators");
 });
 
 test("without the quantifiers no element member is exposed, so neither is equality over the elements", () => {
@@ -863,7 +851,6 @@ test("without the quantifiers no element member is exposed, so neither is equali
     const { schema, capabilities: caps } = generateFilterSchema(pet, options);
     const label = JSON.stringify(options);
     assert.ok(!caps.fields.vaccinations.operators.includes("$eq"), `${label}: vaccinations offers $eq`);
-    assert.ok(!Object.values(caps.fields).some((f) => f.within), `${label}: an element member is listed`);
     if (caps.fields.tags.operators.includes("$size")) assert.ok(caps.fields.tags.operators.includes("$eq"), `${label}: tags lost $eq`);
     assertCapabilitiesMatchSchema(schema, caps);
   }

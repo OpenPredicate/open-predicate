@@ -24,8 +24,8 @@
  *           flag, a vector also passes when the filter is rejected with unsupported-operator and a
  *           pointer to a clause the document declines: an operator missing from that path's
  *           `operators`, a logical operator missing from `logicalOperators`, or a scalar
- *           shorthand, as $eq. Inside $some or $every a path is looked up by the name §3.5 gives
- *           it: `vaccinations.boosterDue` for {"vaccinations": {"$some": {"boosterDue": …}}}.
+ *           shorthand, as $eq. A member of an array's elements has no entry of its own (§3.5),
+ *           so a rejection inside $some or $every can't be matched and fails.
  *           Without it, every rejection fails. An answer is always checked against `expect`.
  *           The runner reads a rejection from what the module throws, or from the body of a
  *           non-2xx response: an object with a `type` (a problem type URI or the bare condition)
@@ -81,9 +81,9 @@ const REFS = ["$field", "$literal"];
 /**
  * Every clause in a filter that an implementation could decline (SPEC.md §2.1): each operator,
  * logical operator, scalar shorthand (as `$eq`, §4.7) and `$field` or `$literal` operand, with a
- * JSON Pointer to it from the filter's root and the path it is on. `path` is the name the
- * capability document gives it (§2.2, §3.5): a member of an array's elements is named by the
- * array's path, a dot, and its path within the element. It is null for a logical operator, which
+ * JSON Pointer to it from the filter's root and the path it is on. A member of an array's elements
+ * is named by the array's path, a dot, and its path within the element, for the report: the
+ * capability document lists no such entry, because the member is exposed with the array (§3.5). It is null for a logical operator, which
  * is on no path. Only members that hold filters, constraints or operands are walked. A key inside a
  * `$literal` object is data, not a path.
  */

@@ -121,23 +121,24 @@ minor release may break compatibility, in which case the break is spelled out be
     writes it with `--capabilities`. A document published anywhere else, such as a `capabilities`
     member on the collection resource, needs a `describedby` link to it, or a copy at the default
     path. An MCP server exposes it as a resource. The grammar is unchanged.
-- **The members of an array's elements are exposed one by one**
+- **Exposing an array exposes its elements' members**
   ([#57](https://github.com/OpenPredicate/open-predicate/issues/57),
-  [`decisions/0008`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0008-element-members-are-exposed-one-by-one.md), proposed).
-  §3.5 now says that exposing `vaccinations` exposes the array, but not `vaccine` inside
-  `{"vaccinations": {"$some": {"vaccine": …}}}`. That member is exposed on its own, as
-  `vaccinations.vaccine`, and one that isn't exposed is `unknown-field`. §2.2's `fields` lists
-  such members, each with a new `within` member naming the array. §8's `queryableFields` for an
-  unknown path inside a quantifier lists the element's members as they're written there. An
-  implementation that keeps a member of a value private SHOULD NOT accept structural equality on
-  it. The generator lists element members in the capability document. It offers whole-array
-  equality on an array of objects only when every member of its elements is exposed, and offers
-  none on an object field. `examples/pet.capabilities.json` gains `vaccinations.vaccine`,
-  `vaccinations.administeredAt` and `vaccinations.boosterDue`, and `pet.filter.json` is unchanged.
-  The reference compiler and `examples/http-server` follow the rule.
-  - **Migration:** an implementation that took every element member as exposed with the array must
-    expose them, one by one or by a subtree binding of its own. A client that reads `fields` as
-    record paths must skip the entries that have `within`. The grammar is unchanged.
+  [`decisions/0013`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0013-an-array-exposes-its-elements.md), accepted,
+  superseding [`decisions/0008`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0008-element-members-are-exposed-one-by-one.md), withdrawn).
+  §3.5 now says that exposing `vaccinations` also exposes `vaccine` inside
+  `{"vaccinations": {"$some": {"vaccine": …}}}`, at every depth. An array whose elements hold a
+  member the implementation keeps private accepts only `$size`, `$exists` and `$isNull`, and MUST
+  reject the quantifiers, `$hasAll` and equality there with `unsupported-operator`. §8's
+  `queryableFields` for an unknown path inside a quantifier lists the members the elements hold, as
+  they're written there. The generator follows: an array whose elements hold a member marked
+  `x-open-predicate: false`, or excluded, gets only those three operators, with a warning. It
+  offers whole-array equality on an array of objects only when every member of its elements is
+  described, and none on an object field. Every member of a vaccination is exposed, so the pet
+  example keeps `$some` and `$every` on `vaccinations`. The conformance runner's `--capabilities`
+  has no element entries to match, so a rejection inside `$some` or `$every` fails.
+  - **Migration:** an implementation that hid some element members while accepting `$some` on
+    the array must stop offering the quantifiers and equality there, or expose those members. The
+    grammar is unchanged.
 - **§5.3: an empty range is FALSE for every record**
   ([#44](https://github.com/OpenPredicate/open-predicate/issues/44),
   [`decisions/0012`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0012-an-empty-range-is-false.md), accepted,

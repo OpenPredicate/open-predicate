@@ -79,6 +79,10 @@ import { parseArgs } from "node:util";
 const here = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_GRAMMAR = join(here, "..", "open-predicate-schema.json");
 const DEFAULT_PROFILES = ["core", "strings", "ranges", "collections"];
+// What reaches into an array's elements: the quantifiers, and an equality that
+// compares them whole (SPEC §3.5, §5.1). An array whose elements hold a private
+// member is offered none of these.
+const REACHES_ELEMENTS = ["$some", "$every", "$hasAll", "$eq", "$ne", "$in", "$nin"];
 /** SPEC §7's RECOMMENDED defaults, published through the capability document (§2.2). */
 const DEFAULT_LIMITS = { maxDepth: 10, maxClauses: 100, maxSetLength: 1000 };
 
@@ -264,13 +268,15 @@ function collectFields(node, ctx, state) {
       const prop = flatten(rawProp, ctx.deref, branchTrail);
       if (!prop || typeof prop !== "object") continue;
 
-      // Every `continue` before a field is recorded leaves a member unexposed, so an
-      // equality over the object holding it would read it unnamed (SPEC §3.5).
+      // Every `continue` before a field is recorded leaves a member undescribed, so an
+      // equality over the object holding it would read it unnamed. A member marked
+      // private, or excluded, is also private: exposing an array exposes its elements'
+      // members (SPEC §3.5), so an array holding one is not offered what reaches them.
       const ext = rawProp["x-open-predicate"] ?? prop["x-open-predicate"];
-      if (ext === false || ext?.queryable === false) { state.hidden = true; continue; }
+      if (ext === false || ext?.queryable === false) { state.hidden = true; state.private = true; continue; }
 
       const path = prefix + escapeKey(name);
-      if (ctx.opts.exclude.some((rx) => rx.test(path))) { state.hidden = true; continue; }
+      if (ctx.opts.exclude.some((rx) => rx.test(path))) { state.hidden = true; state.private = true; continue; }
 
       const present = alwaysPresent && required.has(name);
       const info = classify(prop);
@@ -624,13 +630,19 @@ function emitConstraint(ctx, field, prefix) {
   }
 
   // An equality whose operand is an object or an array of objects compares every
-  // member, so it is offered only where every member is exposed: through the
-  // quantifiers, for an array's elements (SPEC §3.5). The generator offers none
-  // on an object field, whose members are their own paths.
+  // member, so it is offered only where every member is described: through the
+  // quantifiers, for an array's elements. The generator offers none on an object
+  // field, whose members are their own paths.
   const structural = field.kind === "object" || (field.kind === "array" && field.itemInfo?.kind === "object");
   if (structural && !(field.kind === "array" && field.elementComplete)) {
     for (const op of ["$eq", "$ne", "$in", "$nin"]) delete props[op];
     for (const def of [field.valueDef, field.itemDef]) if (def !== undefined) delete ctx.defs[def];
+  }
+  // Exposing an array exposes its elements' members (SPEC §3.5). Where one of them is
+  // private, the array keeps only what reveals none of them: $size, $exists, $isNull.
+  if (field.elementPrivate) {
+    for (const op of REACHES_ELEMENTS) delete props[op];
+    ctx.warn(`"${field.path}": its elements hold a private member, so only $size, $exists and $isNull are offered (SPEC §3.5).`);
   }
   // A dependency that did not survive takes its dependent with it ($flags
   // without $regex), as selectOperators does for the whole operator set.
@@ -705,11 +717,15 @@ function emitQuantifierTarget(ctx, field, prefix) {
     }
     const name = defName(ctx, `${prefix}F_`, `${field.path}_elem`);
     const state = { depth: field.depth + 1, trail: field.trail ?? new Set(), selfRef: `#/$defs/${name}` };
+    const defsBefore = new Set(Object.keys(ctx.defs));
     const filter = emitFilter(ctx, field.items, name, state);
+    field.elementPrivate = Boolean(state.private);
+    if (field.elementPrivate) {
+      // Nothing may reach into these elements, so their filter is not offered at all.
+      for (const def of Object.keys(ctx.defs)) if (!defsBefore.has(def)) delete ctx.defs[def];
+      return null;
+    }
     if (!filter) return null;
-    // The element's members are fields of their own (SPEC §3.5), published in the
-    // capability document under the array's path.
-    field.elementFields = state.emitted;
     field.elementComplete = state.complete;
     return { $ref: `#/$defs/${name}` };
   }
@@ -759,8 +775,8 @@ function emitFilter(ctx, node, name, state) {
     setOwn(fieldProps, field.path, ref);
     emitted.push(field);
     if (field.kind === "array" && field.itemInfo?.kind !== "scalar" && !field.elementComplete) complete = false;
+    if (field.elementPrivate) state.private = true;
   }
-  state.emitted = emitted;
   state.complete = complete;
   if (emitted.length === 0) {
     // Logical operators over no field predicates is an infinite regress with no
@@ -879,17 +895,9 @@ function pruneToIncluded(ctx) {
 
 function buildCapabilities(ctx, options) {
   const fields = {};
-  // Each array's element members follow it, named by the array's path, a dot,
-  // and their path within the element, with `within` saying where to write them
-  // (SPEC §2.2, §3.5).
-  const add = (list, within) => {
-    for (const field of list) {
-      const name = within === null ? field.path : `${within}.${field.path}`;
-      setOwn(fields, name, capabilityEntry(field, within));
-      if (field.elementFields) add(field.elementFields, name);
-    }
-  };
-  add(ctx.rootFields ?? [], null);
+  // The record's paths. An array's element members are exposed with it (SPEC §3.5),
+  // and the filter schema already describes them inside $some and $every.
+  for (const field of ctx.rootFields ?? []) setOwn(fields, field.path, capabilityEntry(field));
   return {
     queryLanguage: ctx.grammar.$id,
     ...(options.id ? { filterSchema: options.id } : {}),
@@ -902,7 +910,7 @@ function buildCapabilities(ctx, options) {
 }
 
 /** One `fields` entry of the capability document (SPEC §2.2). */
-function capabilityEntry(field, within) {
+function capabilityEntry(field) {
   const entry = { operators: field.operators };
   const types = field.info.types;
   if (types.length === 1) entry.type = types[0];
@@ -916,7 +924,6 @@ function capabilityEntry(field, within) {
   }
   if (field.schema.description) entry.description = field.schema.description;
   if (field.info.nullable) entry.nullable = true;
-  if (within !== null) entry.within = within;
   return entry;
 }
 

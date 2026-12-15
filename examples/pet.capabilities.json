@@ -240,63 +240,6 @@
       ],
       "type": "array",
       "description": "Vaccination history."
-    },
-    "vaccinations.vaccine": {
-      "operators": [
-        "$eq",
-        "$ne",
-        "$in",
-        "$nin",
-        "$not"
-      ],
-      "type": "string",
-      "values": [
-        "rabies",
-        "distemper",
-        "parvo"
-      ],
-      "description": "Vaccine given.",
-      "within": "vaccinations"
-    },
-    "vaccinations.administeredAt": {
-      "operators": [
-        "$eq",
-        "$ne",
-        "$in",
-        "$nin",
-        "$gt",
-        "$gte",
-        "$lt",
-        "$lte",
-        "$between",
-        "$nbetween",
-        "$not"
-      ],
-      "type": "string",
-      "format": "date-time",
-      "description": "When it was given.",
-      "within": "vaccinations"
-    },
-    "vaccinations.boosterDue": {
-      "operators": [
-        "$eq",
-        "$ne",
-        "$in",
-        "$nin",
-        "$gt",
-        "$gte",
-        "$lt",
-        "$lte",
-        "$between",
-        "$nbetween",
-        "$exists",
-        "$not",
-        "$unknownAs"
-      ],
-      "type": "string",
-      "format": "date",
-      "description": "When the booster is due.",
-      "within": "vaccinations"
     }
   },
   "limits": {
