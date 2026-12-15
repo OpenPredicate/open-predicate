@@ -189,6 +189,7 @@ components:
         limits:
           type: object
           additionalProperties: { type: integer }
+        collation: { type: string }
         filterSchema: { type: string, format: uri }
 
     Pet:

@@ -7,6 +7,23 @@ minor release may break compatibility, in which case the break is spelled out be
 
 ## [Unreleased]
 
+### Changed
+
+- **A path may decline the scalar shorthand while accepting `$eq`; a store that conflates absent
+  and null MUST reject `$exists`; the capability document gains `collation`**
+  ([`decisions/0015`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0015-shorthand-exists-and-collation.md), accepted).
+  §4.7 said an implementation MUST accept both forms of a constraint, which made the generator's
+  `--no-shorthand` output non-conforming. It now MAY decline the shorthand on a path that accepts
+  `$eq`, rejecting it with `unsupported-operator` and listing `$eq` in `acceptedOperators`, and
+  §2.1 names that as the one part of an operator that may be declined. The conformance runner's
+  new `--canonical` sends every filter in its object form for such an endpoint. §4.2's SHOULD
+  reject `$exists` becomes MUST, so it agrees with §2.1's ban on approximating an operator. §2.2
+  gains an optional `collation` member, SHOULD where `$ilike` or `$nilike` is accepted, which §5.5
+  had asked servers to state without giving it a place. Both example servers now publish one.
+  **Migration:** a store that answered `$exists` on a conflating column rejects it instead and
+  leaves `core` out of `profiles`. An endpoint built with `--no-shorthand` runs the vectors with
+  `--canonical`. The grammar is unchanged.
+
 ### Fixed
 
 - **`examples/http-server` didn't count quantifiers toward the §7 limits.** §7 says `$some` and

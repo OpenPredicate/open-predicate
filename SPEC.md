@@ -47,7 +47,7 @@ Every profile is OPTIONAL, `core` included. An implementation MAY accept any sub
 - **An operator it does not accept, it rejects** with an `unsupported-operator` error (§8) pointing at the clause. It MUST NOT silently ignore the clause: dropping a predicate from a filter widens the result set, which is the most dangerous possible failure mode for an authorization-adjacent filter.
 - **Where it publishes a capability document (§2.2), the document says which operators it accepts**: per path, in `operators`, and for the logical operators, in `logicalOperators`. A client learns there what it may write, before it writes anything. A client that has no document learns it from the rejection, whose `acceptedOperators` lists what is accepted where the clause was written (§8).
 
-A path that does not accept `$eq` does not accept the scalar shorthand either, which is `$eq` written without its operator (§4.7). Implicit AND (§4.4) is not an operator, and every implementation accepts it.
+A path that does not accept `$eq` does not accept the scalar shorthand either, which is `$eq` written without its operator (§4.7). A path that accepts `$eq` may still decline the shorthand, which §4.7 allows; that is the only part of an operator an implementation may decline. Implicit AND (§4.4) is not an operator, and every implementation accepts it.
 
 A profile is a claim. The capability document's `profiles` lists a profile only where the implementation accepts all of it, and a profile MUST be implemented in full to be listed — partial profiles defeat the purpose of advertising them. `core` follows the same rule as the others. It is what a general-purpose client can expect of most endpoints, and an endpoint that accepts less still conforms. An implementation that accepts only part of a profile states what it does accept per path instead, through `operators`, and leaves the profile out of `profiles`.
 
@@ -102,6 +102,7 @@ The top-level members:
 | `logicalOperators` | yes, where any is declined | The logical operators of §4.1 this endpoint accepts in a filter, at the top level and in every filter nested in one: a subset of `$and`, `$or`, `$nor` and `$not`. Absent means all four. A field-level `$not` (§5.13) is listed in that path's `operators` instead. |
 | `fields` | yes | One member per queryable path, described below. |
 | `limits` | SHOULD | The bounds of §7 as this endpoint enforces them. Absent means the §7 defaults apply. |
+| `collation` | SHOULD, where `$ilike` or `$nilike` is accepted | The collation of §5.5: a string naming it, such as a BCP 47 collation tag (`und-u-ks-level2`) or `unicode-simple-case-folding`. |
 | `filterSchema` | — | The URL of a per-resource filter schema (§6) carrying the same operators and domains, where one is published. |
 
 Each member of `fields` describes one queryable path:
@@ -258,7 +259,7 @@ These are different states and the language keeps them apart:
 
 `$exists` and `$isNull` are the only operators that are never UNKNOWN for the reason of absence — `$exists` is total, and `$isNull` is UNKNOWN only when the path resolves to nothing.
 
-Implementations backed by a store that cannot distinguish the two (many document stores, most SQL columns) MUST document which state they report and SHOULD reject `$exists` rather than approximate it.
+Implementations backed by a store that cannot distinguish the two (many document stores, most SQL columns) MUST document which state they report and MUST reject `$exists` rather than approximate it.
 
 ### 4.3 Types and coercion
 
@@ -342,7 +343,7 @@ A constraint is either a constraint object or a scalar: a string, a number, a bo
 
 **The shorthand is normalised before evaluation.** Normalising a filter replaces every scalar constraint with a constraint object holding `$eq` and that scalar: at the record's level, inside `$and`, `$or`, `$nor` and `$not`, and inside the filter of a `$some` or `$every`. §5 defines the operators over the normalised filter, and nothing in this specification gives the two forms different meanings. A component that inspects a filter instead of evaluating it MUST normalise it first, or treat both forms as the same constraint. Examples are an authorization check that a filter pins `tenantId` to one value, a cache key, and a query planner. A `pointer` (§8) locates a clause in the filter as the client wrote it, not in its normalised form.
 
-**The constraint object form is canonical.** A filter written by a program SHOULD use the constraint object form throughout: a client library, a query builder, or a model writing a tool's argument. A filter written by hand MAY use the shorthand, and an implementation MUST accept both. An implementation that returns a filter it has rewritten, such as one it echoes back or records, SHOULD return the canonical form. One target form spares a generator a choice that changes nothing. It also lets a program that merges clauses (§4.4) work on one shape.
+**The constraint object form is canonical.** A filter written by a program SHOULD use the constraint object form throughout: a client library, a query builder, or a model writing a tool's argument. A filter written by hand MAY use the shorthand. An implementation MUST accept both forms wherever it accepts `$eq`, with one exception: it MAY decline the shorthand on a path while accepting `$eq`, as a backend that takes one fixed shape of filter may. It then rejects a shorthand there with `unsupported-operator`, pointing at it, and its `acceptedOperators` lists `$eq` (§8), so the client rewrites the clause in the constraint object form. A per-resource filter schema (§6) for that path offers only the object form. An implementation that returns a filter it has rewritten, such as one it echoes back or records, SHOULD return the canonical form. One target form spares a generator a choice that changes nothing. It also lets a program that merges clauses (§4.4) work on one shape.
 
 ## 5. Operator semantics
 
@@ -398,7 +399,7 @@ A `$like` pattern is matched against the **whole** value, not a substring of it.
 
 A `\` followed by anything else, or a trailing `\`, is a malformed pattern and MUST be rejected as `invalid-operand` (§8).
 
-`$ilike` is `$like` under case-insensitive comparison. Collation is server-defined; Unicode simple case folding is RECOMMENDED. Servers SHOULD state their collation in their capability document, because case folding for non-ASCII text differs materially between engines.
+`$ilike` is `$like` under case-insensitive comparison. Collation is server-defined; Unicode simple case folding is RECOMMENDED. Servers SHOULD state their collation, in `collation` where they publish a capability document (§2.2), because case folding for non-ASCII text differs materially between engines.
 
 A non-string value yields UNKNOWN.
 

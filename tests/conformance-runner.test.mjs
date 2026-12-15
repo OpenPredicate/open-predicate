@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import { DEFAULT_VECTORS, PROFILES, clausesOf, runConformance } from "../tools/conformance.mjs";
+import { DEFAULT_VECTORS, PROFILES, canonicalFilter, clausesOf, runConformance } from "../tools/conformance.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const bin = join(root, "tools", "generate-filter-schema.mjs");
@@ -351,4 +351,18 @@ test("the CLI takes --capabilities as a file or a URL, and reads a rejection fro
   } finally {
     server.close();
   }
+});
+
+test("--canonical sends the object form, for a path that declines the shorthand (§4.7)", async () => {
+  // The canonical form is a fixed point, so a filter that changes under it held a shorthand.
+  const hasShorthand = (filter) => JSON.stringify(canonicalFilter(filter)) !== JSON.stringify(filter);
+  const key = new Map(suite.vectors.map((v) => [JSON.stringify(canonicalFilter(v.filter)), v.expect]));
+  const evaluate = (_records, filter) => {
+    if (hasShorthand(filter)) throw problem("unsupported-operator", "/filter");
+    return key.get(JSON.stringify(filter));
+  };
+  assert.ok(failedIds(await runConformance(evaluate, suite)).length > 0, "the shorthand vectors fail without --canonical");
+  assert.equal((await runConformance(evaluate, suite, { canonical: true })).failed, 0);
+  assert.deepEqual(canonicalFilter({ a: 1, $or: [{ b: null }], c: { $some: { d: "x" }, $not: { $eq: 2 } }, e: { $eq: { $literal: { f: 1 } } } }),
+    { a: { $eq: 1 }, $or: [{ b: { $eq: null } }], c: { $some: { d: { $eq: "x" } }, $not: { $eq: 2 } }, e: { $eq: { $literal: { f: 1 } } } });
 });
