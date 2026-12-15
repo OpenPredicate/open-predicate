@@ -1,6 +1,6 @@
 # 0012 — An empty range is FALSE for every record
 
-**Status:** proposed · **Supersedes:** 0005, before it was accepted · **Affects:** SPEC.md §5.3; `open-predicate-schema.json` `$nbetween` description; `conformance/ranges.json` · **Grammar version:** unchanged
+**Status:** accepted (proposed 2026-12-15; accepted 2026-12-15 by the specification editor) · **Supersedes:** 0005, before it was accepted · **Affects:** SPEC.md §5.3; `open-predicate-schema.json` `$nbetween` description; `conformance/ranges.json` · **Grammar version:** unchanged
 
 ## Context
 
