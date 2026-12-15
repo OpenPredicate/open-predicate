@@ -475,45 +475,12 @@ function keysOf(segments) {
   return keys;
 }
 
-/**
- * Inside a quantifier a path names a member of each element, which is exposed on
- * its own: under the array's path, a dot, and the member's path (SPEC §3.5), or
- * by a subtree binding above it. `scope.within` is the array's name and
- * `scope.open` whether a subtree binding already covers its elements.
- */
-function resolveElementField(ctx, scope, segments, rawPath, pointer) {
-  const fields = ctx.binding.fields;
-  const keys = keysOf(segments);
-  let open = scope.open;
-  if (!open) {
-    let spec;
-    let take = keys.length;
-    for (; take >= 1; take -= 1) {
-      spec = fields[`${scope.within}.${keyName(keys.slice(0, take))}`];
-      if (spec) break;
-    }
-    const descends = spec && segments.slice(take).some((s) => s.key !== undefined);
-    if (!spec || (descends && !spec.subtree)) {
-      const prefix = `${scope.within}.`;
-      throw new QueryProblem(
-        "unknown-field",
-        `"${rawPath}" is not a queryable member of the elements of "${scope.within}"`,
-        pointer,
-        { queryableFields: Object.keys(fields).filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)) },
-      );
-    }
-    open = Boolean(spec.subtree);
-  }
-  const acc = docAccessor(ctx, scope.node, segments, rawPath);
-  acc.exposure = { name: `${scope.within}.${rawPath}`, open };
-  return { acc };
-}
-
 function resolveField(ctx, scope, rawPath, pointer) {
   const segments = parsePath(rawPath, pointer);
 
   if (scope.kind === "element") {
-    return resolveElementField(ctx, scope, segments, rawPath, pointer);
+    // Exposing an array exposes its elements' members (SPEC §3.5).
+    return { acc: docAccessor(ctx, scope.node, segments, rawPath) };
   }
 
   const fields = ctx.binding.fields;
@@ -552,9 +519,7 @@ function resolveField(ctx, scope, rawPath, pointer) {
     const prefix = parsePath(name, pointer);
     // A declared type describes the bound path itself, not what lies under it.
     const segs = [...prefix, ...rest];
-    const acc = docAccessor(ctx, root, segs, rawPath, rest.length ? undefined : spec);
-    acc.exposure = { name: rawPath, open: Boolean(spec.subtree) };
-    return { acc };
+    return { acc: docAccessor(ctx, root, segs, rawPath, rest.length ? undefined : spec) };
   }
 
   throw new QueryProblem(
@@ -956,7 +921,7 @@ function quantifier(ctx, acc, operand, pointer, level, op) {
     const alias = ctx.alias();
     const from = acc.each(alias);
     const node = ctx.dialect.element(alias);
-    const scope = { kind: "element", node, within: acc.exposure?.name ?? acc.label, open: acc.exposure?.open ?? false };
+    const scope = { kind: "element", node };
     const inner = quantifierTakesFilter(operand)
       ? filterToSql(ctx, operand, scope, pointer, level + 1)
       : constraintObjectToSql(

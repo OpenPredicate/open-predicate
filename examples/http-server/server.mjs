@@ -191,24 +191,26 @@ function badLikeEscape(node, pointer) {
 
 /**
  * The paths exposed where an unknown one was written (SPEC §8): the record's, or, inside a
- * quantifier, the members of that array's elements as they are written there (§3.5), which the
- * capability document lists `within` the array.
+ * quantifier, the members of that array's elements as they are written there, which are exposed
+ * with the array (§3.5). The generated filter schema lists both, so they are read from it.
  */
 function queryableAt(instancePath) {
   const tokens = instancePath.split("/").slice(1).map((t) => t.replace(/~1/g, "/").replace(/~0/g, "~"));
-  let within = null;
+  const deref = (node) => {
+    const target = node.then ?? node;
+    return target.$ref ? FILTER_SCHEMA.$defs[target.$ref.slice("#/$defs/".length)] : target;
+  };
+  let filter = FILTER_SCHEMA;
   let field = null;
   tokens.forEach((token, i) => {
-    if (token === "$some" || token === "$every") {
-      within = within === null ? field : `${within}.${field}`;
+    if ((token === "$some" || token === "$every") && field !== null) {
+      filter = deref(deref(filter.properties[field]).properties[token]);
       field = null;
     } else if (!token.startsWith("$") && !["$and", "$or", "$nor"].includes(tokens[i - 1])) {
       field = token;
     }
   });
-  return Object.entries(CAPABILITIES.fields)
-    .filter(([, f]) => (f.within ?? null) === within)
-    .map(([name]) => (within === null ? name : name.slice(within.length + 1)));
+  return Object.keys(filter.properties).filter((name) => !name.startsWith("$"));
 }
 
 export function validate(filter, pointer = "/filter") {
