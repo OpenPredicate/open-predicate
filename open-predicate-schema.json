@@ -148,7 +148,7 @@
         },
         "$nbetween": {
           "title": "$nbetween",
-          "description": "Field falls outside [lower, upper]. The negation of $between under three-valued logic, so it is UNKNOWN when the field is null or absent.",
+          "description": "Field falls outside [lower, upper]. The negation of $between under three-valued logic, so it is UNKNOWN when the field is null or absent, except over an empty range (lower > upper), which is FALSE for every value and so makes $nbetween TRUE.",
           "$ref": "#/$defs/Bounds"
         },
 

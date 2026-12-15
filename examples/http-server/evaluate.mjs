@@ -119,9 +119,13 @@ function likeToRegExp(pattern, caseInsensitive) {
 const onString = (value, test) => (typeof value === "string" ? test(value) : null);
 const like = (caseInsensitive) => (v, o) => onString(v, (s) => likeToRegExp(o, caseInsensitive).test(s));
 
-/** §5.3: `$between` is `value >= lo AND value <= hi`, and mixed-type bounds are UNKNOWN. */
+/**
+ * §5.3: `$between` is `value >= lo AND value <= hi`, and mixed-type bounds are UNKNOWN. An empty
+ * range (`lo > hi`) is FALSE for every value, a missing, null or mistyped one included.
+ */
 function between(value, [lo, hi]) {
   if (typeof lo !== typeof hi) return null;
+  if (order(lo, hi, (d) => d > 0)) return false;
   return and3([order(value, lo, (d) => d >= 0), order(value, hi, (d) => d <= 0)]);
 }
 

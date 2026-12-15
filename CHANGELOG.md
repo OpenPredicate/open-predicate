@@ -127,21 +127,22 @@ minor release may break compatibility, in which case the break is spelled out be
   - **Migration:** an implementation that took every element member as exposed with the array must
     expose them, one by one or by a subtree binding of its own. A client that reads `fields` as
     record paths must skip the entries that have `within`. The grammar is unchanged.
-- **§5.3: an empty range is FALSE only where a comparison could be made**
+- **§5.3: an empty range is FALSE for every record**
   ([#44](https://github.com/OpenPredicate/open-predicate/issues/44),
-  [`decisions/0005`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0005-empty-range-is-unknown-when-missing.md), proposed).
+  [`decisions/0012`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0012-an-empty-range-is-false.md), proposed,
+  superseding [`decisions/0005`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0005-empty-range-is-unknown-when-missing.md), withdrawn).
   "If `lo > hi` the range is empty and the result is FALSE" could be read as overriding §5's rule
-  that an operator on a path that resolved to nothing is UNKNOWN. Under that reading,
-  `{"weightKg": {"$nbetween": [20, 10]}}` matched a record without `weightKg`. §5.3 now says the
-  empty range is FALSE for a value that can be compared with the bounds, and UNKNOWN for one that is
-  absent, `null` or of another type, which is what `value >= lo AND value <= hi` gives. Eight
-  ranges vectors decide it, `q04` to `q11`, for `$between`, `$nbetween` and `$not` around
-  `$between`. `experiments/filter-to-sql`, `examples/http-server` and the prose-only evaluator
-  already gave these answers.
-  **Migration:** none for a caller who never relied on an empty range matching a record that lacks
-  the field. An implementation that short-circuits `lo > hi` to FALSE for every record must
-  instead keep UNKNOWN for absent, null and mistyped values, so that `$nbetween` and `$not` exclude
-  them. The grammar and its `$id` are unchanged.
+  that an operator on a path that resolved to nothing is UNKNOWN, or as giving way to it. §5.3 now
+  says it overrides it: an empty range is FALSE whatever the value, absent, `null` or of another
+  type included, so `{"weightKg": {"$nbetween": [20, 10]}}` matches every record. A bound given as
+  a field reference is compared per record, and one that resolves to nothing leaves the result
+  UNKNOWN. Eight ranges vectors decide it, `q04` to `q11`, for `$between`, `$nbetween` and `$not`
+  around `$between`. `experiments/filter-to-sql` gains two cases with a `$field` bound, `c15` and
+  `c16`.
+  **Migration:** a caller's empty `$nbetween`, or `$not` around an empty `$between`, now matches
+  records that lack the field too; AND an `$exists` to keep them out. An implementation that
+  expands `$between` into `>=` and `<=` must test `lo > hi` first, as `experiments/filter-to-sql`
+  and `examples/http-server` now do. The grammar is unchanged.
 
 - **§2.3's duplicate-member rule binds the component that parses the filter, and §8 covers tool
   calls** ([#63](https://github.com/OpenPredicate/open-predicate/issues/63),
