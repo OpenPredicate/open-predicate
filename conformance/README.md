@@ -32,9 +32,12 @@ npx @open-predicate/open-predicate conformance --module ./evaluate.mjs --profile
 
 where `evaluate.mjs` exports `evaluate(records, filter)`, returning (or resolving to) the matching
 records or their ids. `--url <endpoint>` instead POSTs `{ "filter": … }` to a running service,
-which has to be serving exactly these records. Run `core` and each profile you advertise: §2.1
-requires an advertised profile to be implemented in full. `--capabilities <file|url>` is for an
-implementation that declines operators, [below](#operators-you-decline). `--help` has the rest. To do it yourself, in any language:
+which has to be serving exactly these records. Run the vectors of each profile whose operators you
+accept: `core`'s by default, and `--profile <name>` for the others. §2.1 requires a profile you
+advertise to be implemented in full. `--capabilities <file|url>` is for an implementation that
+declines operators, [below](#operators-you-decline). `--canonical` sends every filter in its
+canonical form, for one that declines the scalar shorthand while accepting `$eq` (§4.7). `--help`
+has the rest. To do it yourself, in any language:
 
 1. Load `records` into whatever your evaluator searches: a table, a collection, an array. Each
    record has a string `id`; the rest is the document a client would see.

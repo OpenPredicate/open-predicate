@@ -69,7 +69,9 @@ const FILTER_SCHEMA = JSON.parse(
  * `resources/read`, without listing resources.
  */
 const CAPABILITIES_URI = "openpredicate://pets/capabilities";
-const CAPABILITIES_TEXT = readFileSync(join(here, "..", "pet.capabilities.json"), "utf8");
+// The generated document, plus the collation of §5.5. The compiler folds case for $ilike with
+// SQLite's lower(), which folds ASCII letters only.
+const CAPABILITIES_TEXT = `${JSON.stringify({ ...JSON.parse(readFileSync(join(here, "..", "pet.capabilities.json"), "utf8")), collation: "ascii-case-insensitive" }, null, 2)}\n`;
 const CAPABILITIES_RESOURCE = {
   uri: CAPABILITIES_URI,
   name: "pets-capabilities",

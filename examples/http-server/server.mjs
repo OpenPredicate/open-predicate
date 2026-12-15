@@ -43,7 +43,9 @@ const json = (path) => JSON.parse(readFileSync(join(here, path), "utf8"));
 
 const GRAMMAR = json("../../open-predicate-schema.json");
 const FILTER_SCHEMA = json("../pet.filter.json");
-const CAPABILITIES = json("../pet.capabilities.json");
+// The generated document, plus the collation of §5.5: $ilike matches under Unicode simple case
+// folding, which is what a RegExp's `iu` flags do.
+const CAPABILITIES = { ...json("../pet.capabilities.json"), collation: "unicode-simple-case-folding" };
 const PET = json("../pet.schema.json");
 
 const ajv = new Ajv2020({ strict: false, allErrors: true });

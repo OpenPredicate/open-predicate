@@ -110,7 +110,7 @@ test("the tool names its capability document, and the server serves it as a reso
     assert.ok(listed.some((r) => r.uri === uri && r.mimeType === "application/json"));
     const [content] = (await rpc("resources/read", { uri })).result.contents;
     assert.equal(content.mimeType, "application/json");
-    assert.deepEqual(JSON.parse(content.text), JSON.parse(readFileSync(join(root, "examples", "pet.capabilities.json"), "utf8")));
+    assert.deepEqual(JSON.parse(content.text), { ...JSON.parse(readFileSync(join(root, "examples", "pet.capabilities.json"), "utf8")), collation: "ascii-case-insensitive" });
     assert.equal((await rpc("resources/read", { uri: "openpredicate://nothing" })).error.code, -32002);
   } finally {
     stop();
