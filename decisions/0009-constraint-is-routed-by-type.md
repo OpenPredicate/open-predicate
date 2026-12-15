@@ -1,6 +1,6 @@
 # 0009 — A constraint is routed by type, and its object form is canonical
 
-**Status:** proposed · **Affects:** `open-predicate-schema.json` `Constraint`; SPEC.md §4.4, §4.7, §5.1; `tools/generate-filter-schema.mjs` · **Grammar version:** `v0.4.0` → `v0.8.0`, accepting the same filters
+**Status:** accepted (proposed 2026-12-14; accepted 2026-12-15 by the specification editor, Decisions 1 and 2, with the shorthand kept) · **Affects:** `open-predicate-schema.json` `Constraint`; SPEC.md §4.4, §4.7, §5.1; `tools/generate-filter-schema.mjs` · **Grammar version:** `v0.4.0` → `v0.8.0`, accepting the same filters
 
 ## Context
 
@@ -93,9 +93,10 @@ renumbered. §5.1 keeps a one-line pointer to it.
   resolves the whole object it sits in (§4.6), so merging would silently extend it to the other
   constraint.
 
-## Not decided: dropping the shorthand
+## Decided at acceptance: the shorthand is not dropped
 
-The shorthand stays in the grammar. Dropping it would invalidate filters that every grammar version
+The specification editor accepted Decisions 1 and 2 and settled this question: "we are not dropping
+the shorthand". The shorthand stays in the grammar. Dropping it would invalidate filters that every grammar version
 since 0.1.0 has accepted, and `tests/fixtures/valid/29-*` and `30-*` pin that. It is also the
 README's most persuasive line. A canonical form gets most of the benefit for machine-written filters
 without the break.

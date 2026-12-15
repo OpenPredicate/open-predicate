@@ -84,7 +84,7 @@ minor release may break compatibility, in which case the break is spelled out be
 
 - **The grammar moves to `v0.8.0`, which accepts the same filters and reports errors better**
   ([#1](https://github.com/OpenPredicate/open-predicate/issues/1),
-  [`decisions/0009`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0009-constraint-is-routed-by-type.md), proposed).
+  [`decisions/0009`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0009-constraint-is-routed-by-type.md), accepted).
   The schema's `$id` is now `https://openpredicate.tech/schema/v0.8.0/open-predicate-schema.json`.
   `Constraint` chose between a scalar and a constraint object with `anyOf`, so a validator reported
   both branches: `{"address": {"city": "Athens"}}` was also told it `must be
@@ -97,7 +97,7 @@ minor release may break compatibility, in which case the break is spelled out be
     expects `anyOf: [value, constraint]` on a scalar field reads `then` and `else` instead.
 - **The scalar shorthand is a normalisation step, and the explicit form is canonical**
   ([#1](https://github.com/OpenPredicate/open-predicate/issues/1),
-  [`decisions/0009`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0009-constraint-is-routed-by-type.md), proposed).
+  [`decisions/0009`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0009-constraint-is-routed-by-type.md), accepted).
   A new §4.7 defines the shorthand, which §5.1 defined before. The JSON type decides whether a
   constraint is a scalar or a constraint object. The shorthand is normalised to `$eq` before
   evaluation, and a component that inspects a filter without evaluating it MUST normalise first or
