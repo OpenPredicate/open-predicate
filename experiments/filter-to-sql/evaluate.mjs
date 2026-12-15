@@ -20,7 +20,8 @@ export function evaluate(records, filter) {
   if (!isDeepStrictEqual(records, RECORDS)) throw new Error("the vectors' records are not dataset.mjs's RECORDS");
   const result = search(db, filter, DOCUMENT_BINDING);
   // The problem rides on the error, so the runner can read the §8 condition and the pointer: a
-  // run with --conflated accepts an unsupported-operator rejection of $exists on such a path.
+  // run with --capabilities accepts an unsupported-operator rejection of an operator the capability
+  // document leaves out (SPEC.md §2.1).
   if (result.problem) {
     throw Object.assign(new Error(`rejected: ${result.problem.type} at ${result.problem.pointer}`), { problem: result.problem });
   }

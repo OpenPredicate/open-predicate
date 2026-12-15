@@ -30,14 +30,25 @@ minor release may break compatibility, in which case the break is spelled out be
   ([open-predicate-python](https://github.com/OpenPredicate/open-predicate-python)) showed.
 - **`conformance --profile <name>`** runs one profile's vectors. Without it, the runner still runs
   `core`.
-- **`conformance --conflated <path>`** declares a path whose store cannot tell absent from null
-  ([#61](https://github.com/OpenPredicate/open-predicate/issues/61)). A vector that uses `$exists`
-  on that path then also passes when the filter is rejected with `unsupported-operator` at that
-  `$exists`, as §2.1 now allows. An answer is still checked against `expect`. Any other rejection,
-  and any rejection of another vector, still fails. The runner reads the condition and pointer
-  from a thrown error's `type` and `pointer`, or `problem.type` and `problem.pointer`, or from the
-  body of a non-2xx response. `runConformance(evaluate, suite, { conflated })` takes the same list.
-  The JSON report gains `conflated` and `rejected`.
+- **`conformance --capabilities <file|url>`** checks rejections against the implementation's
+  capability document ([#61](https://github.com/OpenPredicate/open-predicate/issues/61),
+  [`decisions/0011`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0011-conformance-does-not-require-core.md)).
+  §2.1 lets an implementation decline any operator. With the document, a vector also passes when
+  the filter is rejected with `unsupported-operator` and a pointer to a clause the document
+  declines: an operator missing from that path's `operators`, a logical operator missing from
+  `logicalOperators`, or a scalar shorthand, as `$eq`. Any other rejection fails, and without the
+  document every rejection does. An answer is still checked against `expect`. The report says
+  whether the profile can be listed in `profiles`, which it can only when no vector passed by
+  rejection. The runner reads the condition and pointer from a thrown error's `type` and
+  `pointer`, or `problem.type` and `problem.pointer`, or from the body of a non-2xx response.
+  `runConformance(evaluate, suite, { capabilities })` takes the document, and `clausesOf(filter)`
+  lists the clauses it can be checked against. The JSON report gains `capabilities`, `rejected`
+  and `claimable`.
+- **The generator no longer requires `core`**
+  ([`decisions/0011`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0011-conformance-does-not-require-core.md)).
+  `--profiles strings` is accepted, and a narrowed `core` is warned about like any other narrowed
+  profile. Where the selection drops a logical operator, the capability document carries
+  `logicalOperators`. Otherwise the output is byte-identical.
 - **A search endpoint over HTTP**, in `examples/http-server/`: `POST /pets/search` as
   `examples/openapi-3.1-post-search.yaml` describes it, on `node:http` with no framework. It
   rejects duplicate member names (§2.3). It validates against the grammar and then the generated
@@ -193,6 +204,11 @@ minor release may break compatibility, in which case the break is spelled out be
   **Migration:** none.
 
 ### Fixed
+
+- **The generator offered the scalar shorthand on a field without `$eq`.** With
+  `--drop-operators $eq`, or `--operators` leaving it out, a scalar field still took
+  `{"status": "open"}`, which is `$eq` written without its operator (§4.7). The schema then accepted
+  a filter the endpoint had declined. Such a field now takes the constraint object form only.
 
 - **The generator: defects found by porting it to Java**
   ([#62](https://github.com/OpenPredicate/open-predicate/issues/62)). Each changes the output only
