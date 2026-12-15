@@ -351,7 +351,7 @@ Given [`examples/pet.schema.json`](https://github.com/OpenPredicate/open-predica
 | `{"species": {"$like": "ca%"}}` | pattern matching is not offered on an enumerated domain |
 | `{"birthDate": "2020-01-01"}` | not a property of the resource |
 
-It also writes the [SPEC.md §2.2](./SPEC.md#22-capability-discovery) capability document from the same source, so the schema and the published domains cannot drift apart. A conforming endpoint must publish that document: serve it at `GET /pets/capabilities` for `POST /pets/search`, or link it with `describedby`. An MCP server offers it as a resource.
+It also writes the [SPEC.md §2.2](./SPEC.md#22-capability-discovery) capability document from the same source, so the schema and the published domains cannot drift apart. Publishing that document is optional. An endpoint that does SHOULD serve it at `GET /pets/capabilities` for `POST /pets/search`, or link it with `describedby`, and an MCP server offers it as a resource.
 
 That file is also what [`examples/mcp-server`](https://github.com/OpenPredicate/open-predicate/tree/main/examples/mcp-server) hands a model: a resource schema in, a tool definition out, with nothing written by hand in between.
 

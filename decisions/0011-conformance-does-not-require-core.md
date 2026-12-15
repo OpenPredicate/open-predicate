@@ -1,6 +1,6 @@
 # 0011 — Conformance does not require `core`
 
-**Status:** proposed · **Supersedes:** 0006, before it was accepted · **Affects:** SPEC.md §2.1, §2.2, §4.2, §8; `tools/generate-filter-schema.mjs`; `tools/conformance.mjs` · **Grammar version:** unchanged
+**Status:** accepted with amendments (proposed 2026-12-14; accepted 2026-12-15 by the specification editor; see *Amendments at acceptance*) · **Supersedes:** 0006, before it was accepted · **Affects:** SPEC.md §2.1, §2.2, §4.2, §8; `tools/generate-filter-schema.mjs`; `tools/conformance.mjs` · **Grammar version:** unchanged
 
 ## Context
 
@@ -30,8 +30,8 @@ subset honest is three rules that the spec already had or has gained since:
 1. a declined operator is rejected with `unsupported-operator` and never ignored (§2.1, §8);
 2. an accepted operator is implemented exactly, never approximated (§4.2, §5);
 3. the capability document is published at a known place (§2.2,
-   [`0010`](./0010-the-capability-document-is-required.md)), and its per-path `operators` are
-   authoritative. §2.2 already told a client to read them rather than derive a path's operators
+   [`0010`](./0010-the-capability-document-is-required.md), since withdrawn; see *Amendments at
+   acceptance*), and its per-path `operators` are authoritative. §2.2 already told a client to read them rather than derive a path's operators
    from `profiles`.
 
 With those in place, a mandatory `core` adds no safety. It only rules out backends that would
@@ -180,6 +180,26 @@ path's absences turned into nulls is still undecided.
   yet.
 - The libraries: open-predicate-java's `FilterSchemaGenerator` mirrors the JS generator's selection
   and warnings, and open-predicate-python's capability document. Both follow in their own PRs.
+
+## Amendments at acceptance
+
+The specification editor accepted Decision 1 ("conformance is based on the operators and
+capabilities an implementation chooses to implement") and Decisions 2 to 4, with three changes.
+They follow from rejecting [`0010`](./0010-the-capability-document-is-required.md): the capability
+document stays optional ([`0014`](./0014-the-capability-document-is-optional.md)).
+
+1. **Decision 1's third rule is conditional.** Where an implementation publishes a capability
+   document, the document says which operators it accepts, per path and in `logicalOperators`. An
+   implementation with no document still conforms. A client without one learns what is accepted
+   from the `acceptedOperators` of the rejection, which Decision 3 already provides, so the
+   "no baseline" cost above no longer depends on 0010.
+2. **§4.2 keeps its 0.7.0 text.** The editor: "the spec should not change for implementation
+   details in specific stores". The sentence this record added to §4.2 is removed. A store that
+   rejects `$exists` is covered by §2.1's general rule, with no paragraph of its own.
+3. **The runner's `--capabilities` is a declaration the implementer passes in.** It needn't be
+   published anywhere. Since [`0013`](./0013-an-array-exposes-its-elements.md), element members
+   have no entries of their own, so a rejection of an operator inside `$some` or `$every` can't be
+   matched against the declaration and fails.
 
 ## Results
 

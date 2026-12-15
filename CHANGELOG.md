@@ -105,22 +105,21 @@ minor release may break compatibility, in which case the break is spelled out be
   with the rule that a field appears once per object, and says how a program merges a second
   constraint into the first. Two constraints that name the same operator, or where either carries
   `$unknownAs`, go in an explicit `$and`.
-- **The capability document is required, and found at a known place**
+- **The capability document has a known place, and stays optional**
   ([#2](https://github.com/OpenPredicate/open-predicate/issues/2),
-  [`decisions/0010`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0010-the-capability-document-is-required.md), proposed).
-  §2.2 now says a conforming implementation MUST publish its capability document, where it used to
-  say SHOULD, and fixes where a client finds it. Over HTTP it is served at
-  `GET {collection}/capabilities`, or at a URL named by a `describedby` link, or both. The link
-  SHOULD be sent either way, on §8's `400` responses too. An MCP server offers the document as a
+  [`decisions/0014`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0014-the-capability-document-is-optional.md), accepted,
+  superseding [`decisions/0010`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0010-the-capability-document-is-required.md), withdrawn).
+  §2.2 still makes the document OPTIONAL, and says conformance never depends on it. An
+  implementation that publishes one SHOULD put it where a client finds it without being told. Over
+  HTTP that is `GET {collection}/capabilities`, or a URL named by a `describedby` link, or both,
+  and the link SHOULD be sent on §8's `400` responses too. An MCP server offers the document as a
   resource and names it in the tool's `_meta` under `tech.openpredicate/capabilities`. The document
-  SHOULD be cacheable, with an `ETag` over HTTP. §2.1's `$exists` exception loses its "if it
-  publishes one". `examples/http-server` serves `GET /pets/capabilities` with an `ETag` and a
-  `describedby` link. `examples/mcp-server` serves the document as a resource, and the OpenAPI
-  examples describe the path.
-  - **Migration:** an implementation that published no document must publish one. The generator
-    writes it with `--capabilities`. A document published anywhere else, such as a `capabilities`
-    member on the collection resource, needs a `describedby` link to it, or a copy at the default
-    path. An MCP server exposes it as a resource. The grammar is unchanged.
+  SHOULD be cacheable, with an `ETag` over HTTP. `examples/http-server` serves
+  `GET /pets/capabilities` with an `ETag` and a `describedby` link, `examples/mcp-server` serves
+  the document as a resource, and the OpenAPI examples describe the path.
+  - **Migration:** a document published anywhere else, such as a `capabilities` member on the
+    collection resource, SHOULD also be linked with `describedby` or served at the default path.
+    The grammar is unchanged.
 - **Exposing an array exposes its elements' members**
   ([#57](https://github.com/OpenPredicate/open-predicate/issues/57),
   [`decisions/0013`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0013-an-array-exposes-its-elements.md), accepted,
@@ -172,22 +171,22 @@ minor release may break compatibility, in which case the break is spelled out be
   same parsed value. The grammar and its `$id` are unchanged.
 - **§2.1: conformance no longer requires `core`**
   ([#61](https://github.com/OpenPredicate/open-predicate/issues/61),
-  [`decisions/0011`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0011-conformance-does-not-require-core.md), proposed,
+  [`decisions/0011`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0011-conformance-does-not-require-core.md), accepted with amendments,
   superseding [`0006`](https://github.com/OpenPredicate/open-predicate/blob/main/decisions/0006-exists-on-stores-that-conflate-absent-and-null.md)).
-  §2.1 required `core` in full, and §4.2 told a store that cannot tell an absent field from a null
-  one to reject `$exists`, which is in `core`. Every profile is now optional, `core` included. An
-  implementation may accept any subset of the operators, per path, and conforms if it implements
-  what it accepts exactly, rejects what it declines with `unsupported-operator`, and says which
-  operators it accepts in its capability document. A profile is still listed in `profiles` only
-  where it is implemented in full, `core` included. §2.2 gains `logicalOperators`, the logical
-  operators an endpoint accepts, absent meaning all four. §8's `unsupported-operator` now means
-  the operator isn't accepted where it was written, and SHOULD carry `acceptedOperators`. §4.2's
-  rejection of `$exists` is now an instance of the general rule.
-  **Migration:** a client that reads `operators` per path, as §2.2 already required, reads
-  `logicalOperators` too and changes nothing else. A client that assumed `core` on every
-  conforming endpoint must read the capability document. An implementation that declines part of
-  `core` conforms if it rejects what it declines and leaves `core` out of `profiles`. One that
-  implements `core` is unaffected. The grammar and its `$id` are unchanged.
+  §2.1 required `core` in full. Every profile is now optional, `core` included: conformance is
+  based on the operators an implementation chooses to implement. It may accept any subset of the
+  operators, per path, and conforms if it implements what it accepts exactly and rejects what it
+  declines with `unsupported-operator`. Where it publishes a capability document, the document
+  says which operators it accepts. A profile is still listed in `profiles` only where it is
+  implemented in full, `core` included. §2.2 gains `logicalOperators`, the logical operators an
+  endpoint accepts, absent meaning all four. §8's `unsupported-operator` now means the operator
+  isn't accepted where it was written, and SHOULD carry `acceptedOperators`, which is how a client
+  without a capability document learns what it may write. §4.2 is unchanged: `$exists` still tells
+  an absent field from a null one.
+  **Migration:** a client that assumed `core` on every conforming endpoint must read the capability
+  document, where there is one, or the `acceptedOperators` of a rejection. An implementation that
+  declines part of `core` conforms if it rejects what it declines and leaves `core` out of
+  `profiles`. One that implements `core` is unaffected. The grammar and its `$id` are unchanged.
 - **Two sentences clarified, with no change to any requirement**
   ([#46](https://github.com/OpenPredicate/open-predicate/issues/46)). The equality row of the
   §4.3 table now says that a `null` value is UNKNOWN rather than unequal, as §4.2 and §5.1

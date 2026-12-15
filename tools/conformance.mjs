@@ -19,9 +19,9 @@
  * --vectors A vector file of your own, in conformance/vectors.schema.json's format.
  * --capabilities <file|url>
  *           The capability document (SPEC.md §2.2) of the implementation under test, as a file or
- *           a URL. SPEC.md §2.1 lets an implementation decline any operator, provided it rejects
- *           it with unsupported-operator and its capability document leaves it out. With this
- *           flag, a vector also passes when the filter is rejected with unsupported-operator and a
+ *           a URL, published or not: here it declares what the implementation declines. SPEC.md
+ *           §2.1 lets an implementation decline any operator, provided it rejects it with
+ *           unsupported-operator. With this flag, a vector also passes when the filter is rejected with unsupported-operator and a
  *           pointer to a clause the document declines: an operator missing from that path's
  *           `operators`, a logical operator missing from `logicalOperators`, or a scalar
  *           shorthand, as $eq. A member of an array's elements has no entry of its own (§3.5),
@@ -162,7 +162,8 @@ const messageOf = (error) => (error instanceof Error ? error.message : isObject(
  * Runs every vector through `evaluate` and reports each one. Never throws for a failing
  * implementation: a throw, a rejection or a malformed answer is that vector's failure.
  *
- * `capabilities` is the implementation's capability document (SPEC.md §2.2). With it, a vector
+ * `capabilities` declares what the implementation declines, in the capability document's format
+ * (SPEC.md §2.2), whether or not it publishes one. With it, a vector
  * also passes when the filter is rejected with `unsupported-operator` at a clause the document
  * declines (§2.1). Any other rejection fails, and without the document every rejection does.
  */

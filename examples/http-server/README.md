@@ -48,8 +48,8 @@ schema rejects both the same way, and an agent repairs them differently.
 
 ## The capability document
 
-SPEC.md §2.2 requires the endpoint to publish what it accepts, at a place a client can find
-without being told:
+SPEC.md §2.2 makes the document optional. This endpoint publishes it, at the place the spec says
+a client SHOULD find one without being told:
 
 ```bash
 curl -si localhost:3000/pets/capabilities                          # 200, with an ETag
