@@ -133,7 +133,7 @@ function between(value, [lo, hi]) {
  * §5.8: a quantifier's operand is a Filter or a constraint object. The first member that can only
  * be one of them decides, looking through `$not`; with no such member it is a constraint.
  */
-const isFilterOperand = (node) => classify(node) ?? false;
+export const isFilterOperand = (node) => classify(node) ?? false;
 
 /** true for a Filter, false for a constraint object, undefined while nothing has decided. */
 function classify(node) {

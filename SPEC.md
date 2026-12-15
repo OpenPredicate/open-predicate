@@ -1,6 +1,6 @@
 # OpenPredicate — Specification
 
-**Version 0.4.0** · Dialect: JSON Schema draft 2020-12 · Schema: [`open-predicate-schema.json`](./open-predicate-schema.json)
+**Version 0.8.0** · Dialect: JSON Schema draft 2020-12 · Schema: [`open-predicate-schema.json`](./open-predicate-schema.json)
 
 **OpenPredicate** is stewarded by the [OpenPredicate](https://openpredicate.tech) organisation, which publishes it as an open standard under [MIT](./LICENSE). All identifiers this document defines — schema `$id`s and problem-type URIs — are rooted at `https://openpredicate.tech/`.
 
@@ -204,7 +204,7 @@ The schema's default path rule is permissive by design: the set of queryable fie
 
 An index suffix addresses the elements of a path rather than a member beneath it, so `items[0]` is the field `items` for this purpose: exposing `items` exposes `items[0]`. A **named** member beneath it (`items[0].sku`) is a separate path and MUST be exposed on its own.
 
-Exposing an array exposes its elements, members included. A path inside a quantifier over an exposed array (§3.4) needs no exposure of its own: in `{"vaccinations": {"$some": {"vaccine": "rabies"}}}`, exposing `vaccinations` is what exposes `vaccine`, and the same holds at every depth of nested quantifiers. Equality already reaches that far, because an equality whose operand is an array or an object compares every member of it (§5.1).
+Exposing an array exposes the members of its elements to the quantifiers. A path inside a quantifier over an exposed array (§3.4) needs no exposure of its own: in `{"vaccinations": {"$some": {"vaccine": "rabies"}}}`, exposing `vaccinations` is what exposes `vaccine`, and the same holds at every depth of nested quantifiers. Equality already reaches that far, because an equality whose operand is an array or an object compares every member of it (§5.1).
 
 So an array whose elements hold a member the implementation keeps private is exposed only to the operators that reveal nothing of its members: `$size`, `$exists` and `$isNull`. An implementation MUST NOT accept `$some`, `$every`, `$hasAll`, `$eq`, `$ne`, `$in` or `$nin` on such an array, and rejects them with `unsupported-operator`. A member that the elements do not hold at all is an unknown path, and is rejected with `unknown-field` like one at the record's level.
 
@@ -517,7 +517,7 @@ Adding an operator means the endpoint no longer validates against the published 
 
 ## 7. Safety limits
 
-A filter is user-supplied input that becomes a query plan. Every implementation MUST bound it. RECOMMENDED defaults, to be published through the capability document (§2.2):
+A filter is user-supplied input that becomes a query plan. Every implementation MUST bound it. RECOMMENDED defaults, which a capability document, where there is one, publishes in `limits` (§2.2):
 
 | Limit | Default | Why |
 | --- | --- | --- |
@@ -573,8 +573,9 @@ Content-Type: application/problem+json
   "type": "https://openpredicate.tech/problems/unsupported-operator",
   "title": "Unsupported operator",
   "status": 400,
-  "detail": "$regex is not in this endpoint's advertised profiles (core, strings).",
-  "pointer": "/filter/$and/1/name/$regex"
+  "detail": "$regex is not accepted on name here.",
+  "pointer": "/filter/$and/1/name/$regex",
+  "acceptedOperators": ["$eq", "$ne", "$in", "$nin", "$like", "$ilike", "$startsWith"]
 }
 ```
 

@@ -69,3 +69,9 @@ left for a run that studies them.
 - the two wording gaps, as editorial clarifications:
   [#46](https://github.com/OpenPredicate/open-predicate/issues/46);
 - no vector outside `core`: [#45](https://github.com/OpenPredicate/open-predicate/issues/45).
+
+All three are closed. `conformance/` now has vectors for every profile but `text`, `ranges.json`
+included. #44 was decided against the agent's reading:
+[`decisions/0012`](../../decisions/0012-an-empty-range-is-false.md) makes an empty range FALSE for
+every record, so `$nbetween` over one matches a record without the field. The run above is kept as
+it happened, on 0.7.0.

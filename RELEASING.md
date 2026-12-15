@@ -173,7 +173,7 @@ These cost time to work out.
 This is wired up. The `$id` is now both an identifier and a location:
 
 ```bash
-curl -sI https://openpredicate.tech/schema/v0.4.0/open-predicate-schema.json
+curl -sI https://openpredicate.tech/schema/v0.8.0/open-predicate-schema.json
 # HTTP/2 200 · application/schema+json · access-control-allow-origin: * · immutable
 ```
 

@@ -63,7 +63,7 @@ const FILTER_SCHEMA = JSON.parse(
 );
 
 /**
- * The capability document (SPEC.md §2.2), which a conforming server must publish. A tool call has
+ * The capability document (SPEC.md §2.2), which is optional and which this server publishes. A tool call has
  * no collection URL to append `/capabilities` to, so the document is an MCP resource instead, and
  * the tool names its URI in `_meta`. A client goes from the tool to the document with one
  * `resources/read`, without listing resources.

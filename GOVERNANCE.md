@@ -35,11 +35,7 @@ whether their implementation is still conforming.
 
 Significant design decisions are argued in writing under [`decisions/`](https://github.com/OpenPredicate/open-predicate/tree/main/decisions) rather than
 settled by commit message. That directory is the list of records. Each one is numbered in the order
-it was written and states its status at the top, so this document does not count them. Some are
-already owed, among them the resolutions of
-[#1](https://github.com/OpenPredicate/open-predicate/issues/1) (scalar shorthand forcing `anyOf` on
-`Constraint`) and [#2](https://github.com/OpenPredicate/open-predicate/issues/2) (the capability
-document being RECOMMENDED at an unspecified location).
+it was written and states its status at the top, so this document does not count them.
 
 A record is numbered, committed, and thereafter immutable in substance — it is superseded by a later
 record rather than edited, so the reasoning available at the time stays legible. `0001` is the

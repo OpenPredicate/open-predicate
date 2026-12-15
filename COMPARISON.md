@@ -124,7 +124,7 @@ and leave the rest.
 | Layer | Status | The hard part |
 | --- | --- | --- |
 | **filter** | this specification | done |
-| **capabilities** | [SPEC.md §2.2](./SPEC.md#22-capability-discovery), required, at `{collection}/capabilities` or a `describedby` link | domains too large or too volatile to list in `values` |
+| **capabilities** | [SPEC.md §2.2](./SPEC.md#22-capability-discovery), optional; where there is one, at `{collection}/capabilities` or a `describedby` link | domains too large or too volatile to list in `values` |
 | **select** | not started | deriving the *response* schema from a runtime selection set |
 | **expand / link** | not started | JSON Schema has no relationship vocabulary; [JSON Hyper-Schema](https://json-schema.org/draft/2019-09/json-hyper-schema) tried and stalled after draft-07 |
 | **order / page** | not started | little novelty; cursor opacity is the only real decision |
