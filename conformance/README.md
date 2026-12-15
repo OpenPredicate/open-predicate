@@ -57,7 +57,7 @@ where the answer is not obvious. Most of them are about nulls and absent fields.
 A vector says nothing about which operators you accept. SPEC.md §2.1 lets an implementation
 decline any of them, `core`'s included, provided it rejects a declined operator with
 `unsupported-operator`. A store that can't tell an absent field from a null one, such as a nullable
-SQL column, is the common case. §4.2 recommends it reject `$exists` there rather than approximate
+SQL column, is the common case. §4.2 requires it to reject `$exists` there rather than approximate
 it. Tell the runner what you decline with a capability document (§2.2), as a file or a URL. The
 document is optional in the spec, and this one needn't be published: it is a declaration for the
 run, in the document's format.
