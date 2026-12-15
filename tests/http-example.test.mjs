@@ -115,7 +115,7 @@ test("the server publishes its capability document at GET /pets/capabilities (SP
     const first = await fetch(`${base}/pets/capabilities`);
     assert.equal(first.status, 200);
     assert.equal(first.headers.get("content-type"), "application/json");
-    assert.deepEqual(await first.json(), json("examples/pet.capabilities.json"));
+    assert.deepEqual(await first.json(), { ...json("examples/pet.capabilities.json"), collation: "unicode-simple-case-folding" });
     const etag = first.headers.get("etag");
     assert.match(etag, /^"[^"]+"$/);
 

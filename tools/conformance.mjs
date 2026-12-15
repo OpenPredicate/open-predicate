@@ -31,6 +31,10 @@
  *           non-2xx response: an object with a `type` (a problem type URI or the bare condition)
  *           and a `pointer`, at the top level or under `problem`. The pointer may be into the
  *           request body (/filter/microchip/$exists) or into the filter (/microchip/$exists).
+ * --canonical
+ *           Send every filter in its canonical form (SPEC.md §4.7): each scalar shorthand becomes
+ *           {"$eq": …}. For an implementation that declines the shorthand while accepting $eq,
+ *           which §4.7 allows. The answers are the same either way.
  * --json    One JSON object on stdout instead of the report.
  *
  * Exits 0 when every vector passes, 1 when any fails, 2 on a usage error. The report also says
@@ -77,6 +81,35 @@ const LOGICAL = ["$and", "$or", "$nor", "$not"];
 const isFilterShaped = (node) =>
   Object.entries(node).some(([key, value]) => isPath(key) || key === "$and" || key === "$or" || key === "$nor" || (key === "$not" && isObject(value) && isFilterShaped(value)));
 const REFS = ["$field", "$literal"];
+
+/**
+ * A filter in its canonical form (SPEC.md §4.7): every scalar shorthand replaced by a constraint
+ * object holding `$eq`, at the record's level, inside the logical operators, and inside the filter
+ * of a `$some` or `$every`. A `$literal` operand is data and is left alone.
+ */
+export function canonicalFilter(filter) {
+  const inFilter = (node) => {
+    if (!isObject(node)) return node;
+    const out = {};
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "$and" || key === "$or" || key === "$nor") out[key] = Array.isArray(value) ? value.map(inFilter) : value;
+      else if (key === "$not") out[key] = inFilter(value);
+      else if (isPath(key)) out[key] = isObject(value) ? inConstraint(value) : { $eq: value };
+      else out[key] = value;
+    }
+    return out;
+  };
+  const inConstraint = (node) => {
+    const out = {};
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "$not" && isObject(value)) out[key] = inConstraint(value);
+      else if ((key === "$some" || key === "$every") && isObject(value)) out[key] = isFilterShaped(value) ? inFilter(value) : inConstraint(value);
+      else out[key] = value;
+    }
+    return out;
+  };
+  return inFilter(filter);
+}
 
 /**
  * Every clause in a filter that an implementation could decline (SPEC.md §2.1): each operator,
@@ -166,24 +199,28 @@ const messageOf = (error) => (error instanceof Error ? error.message : isObject(
  * (SPEC.md §2.2), whether or not it publishes one. With it, a vector
  * also passes when the filter is rejected with `unsupported-operator` at a clause the document
  * declines (§2.1). Any other rejection fails, and without the document every rejection does.
+ *
+ * `canonical` sends each filter in its canonical form (§4.7), for an implementation that declines
+ * the scalar shorthand while accepting `$eq`.
  */
-export async function runConformance(evaluate, suite, { capabilities } = {}) {
+export async function runConformance(evaluate, suite, { capabilities, canonical = false } = {}) {
   const results = [];
   const once = async (vector, label = vector.id) => {
     const result = { id: label, title: vector.title, sections: vector.sections ?? [], expected: [...vector.expect].sort() };
+    const filter = canonical ? canonicalFilter(vector.filter) : vector.filter;
     try {
       // A fresh copy each time, so an implementation that mutates its input cannot leak state
       // from one vector into the next.
-      result.actual = idsOf(await evaluate(structuredClone(suite.records), structuredClone(vector.filter))).sort();
+      result.actual = idsOf(await evaluate(structuredClone(suite.records), structuredClone(filter))).sort();
       result.pass = sameSet(result.actual, result.expected);
     } catch (error) {
       result.pass = false;
       result.error = messageOf(error);
       const rejection = rejectionOf(error);
       if (rejection) {
-        const why = excuse(rejection, vector.filter, capabilities);
+        const why = excuse(rejection, filter, capabilities);
         if (why === true) {
-          const at = clauseAt(vector.filter, rejection.pointer);
+          const at = clauseAt(filter, rejection.pointer);
           result.pass = true;
           result.rejected = { condition: rejection.condition, pointer: rejection.pointer, operator: at.operator, path: at.path };
           delete result.error;
@@ -291,7 +328,7 @@ export async function conformanceMain(argv, { stdout = process.stdout, stderr = 
   try {
     ({ values } = parseArgs({
       args: argv,
-      options: { module: { type: "string" }, url: { type: "string" }, vectors: { type: "string" }, profile: { type: "string" }, capabilities: { type: "string" }, json: { type: "boolean" }, help: { type: "boolean", short: "h" } },
+      options: { module: { type: "string" }, url: { type: "string" }, vectors: { type: "string" }, profile: { type: "string" }, capabilities: { type: "string" }, canonical: { type: "boolean" }, json: { type: "boolean" }, help: { type: "boolean", short: "h" } },
     }));
   } catch (error) {
     stderr.write(`${error.message}\n`);
@@ -323,7 +360,7 @@ export async function conformanceMain(argv, { stdout = process.stdout, stderr = 
     stderr.write(`conformance: ${error.message}\n`);
     return 2;
   }
-  const outcome = await runConformance(evaluate, suite, { capabilities });
+  const outcome = await runConformance(evaluate, suite, { capabilities, canonical: Boolean(values.canonical) });
   stdout.write(values.json ? `${JSON.stringify(outcome)}\n` : report(outcome, values.capabilities));
   return outcome.failed === 0 ? 0 : 1;
 }
