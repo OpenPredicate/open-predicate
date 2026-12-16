@@ -190,6 +190,8 @@ So the order is: tag here → GitHub Release → npm publishes over OIDC → the
 
 The release workflow's `site` job dispatches `sync-spec.yml` the moment npm has published, if the repository holds a `SITE_SYNC_TOKEN` secret: a fine-grained personal access token scoped to `OpenPredicate/openpredicate.tech` with *Actions: read and write*, and nothing else. Without it the job warns and the site's daily run opens the same PR within a day. Either way the PR is the human step; nothing publishes to the site unread.
 
+Context7 indexes `main` of this repository and of the site (`/openpredicate/open-predicate`, `/openpredicate/openpredicate.tech`), and on its own re-reads a library this small only every few weeks. `context7-refresh.yml` in each repository asks it to re-index after every push to `main`, if the repository holds a `CONTEXT7_API_KEY` secret (an API key from the Context7 dashboard). Without it the workflow warns and does nothing. To refresh by hand, run the workflow from the Actions tab, or use the Refresh button on the library's page on context7.com.
+
 Surprises are found earlier than that. CI's `site` job builds the site against every pull request here (`node sync.mjs --from <checkout>`), so by the time a release is tagged, the sync PR it produces has already passed once.
 
 The schema can also be vendored directly. It is self-contained and has no runtime dependencies:

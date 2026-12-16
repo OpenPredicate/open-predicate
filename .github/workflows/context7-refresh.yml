@@ -1,0 +1,36 @@
+# Context7 re-reads a public library only when it is asked for and its index is older than a
+# popularity threshold (45 days for most libraries), so a release can go unseen for weeks.
+# This asks it to re-index open-predicate after every push to main. Without the secret it does nothing.
+name: Refresh Context7
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask Context7 to re-index /openpredicate/open-predicate
+        env:
+          CONTEXT7_API_KEY: ${{ secrets.CONTEXT7_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CONTEXT7_API_KEY" ]; then
+            echo "::warning::No CONTEXT7_API_KEY secret; Context7 refreshes on its own schedule."
+            exit 0
+          fi
+          status=$(curl -sS -o response.json -w '%{http_code}' -X POST https://context7.com/api/v1/refresh \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $CONTEXT7_API_KEY" \
+            -d '{"libraryName": "/openpredicate/open-predicate"}')
+          cat response.json; echo
+          case "$status" in
+            2*) echo "::notice::Context7 is re-indexing /openpredicate/open-predicate." ;;
+            429) echo "::warning::Context7 rate-limited the refresh; the next push to main asks again." ;;
+            *) echo "::error::Context7 refresh failed with HTTP $status."; exit 1 ;;
+          esac
