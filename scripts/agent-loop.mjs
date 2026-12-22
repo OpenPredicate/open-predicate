@@ -288,7 +288,17 @@ function openAgentPrs() {
   );
 }
 
-function pickIssue(maintainer) {
+// Whether an issue may be built now. `issue` comes from `gh issue view`, not from the search:
+// GitHub's issue search lags a label change by seconds, so an issue the loop has just held can
+// still match it. `attempted` holds the issues this run already built or held, which settles it
+// even if the labels lag too.
+export function isPickable(issue, attempted) {
+  if (attempted.has(issue.number)) return false;
+  if (issue.state !== "OPEN") return false;
+  return !issue.labels.some((l) => SKIP_LABELS.includes(l.name));
+}
+
+function pickIssue(maintainer, attempted) {
   const working = ghJson(
     "issue",
     "list",
@@ -305,7 +315,7 @@ function pickIssue(maintainer) {
     );
     return null;
   }
-  const [issue] = ghJson(
+  const candidates = ghJson(
     "issue",
     "list",
     "--state",
@@ -317,11 +327,16 @@ function pickIssue(maintainer) {
     "--search",
     pickSearch(),
     "--limit",
-    "1",
+    "20",
     "--json",
     "number",
   );
-  return issue?.number ?? null;
+  for (const { number } of candidates) {
+    if (attempted.has(number)) continue;
+    const issue = ghJson("issue", "view", String(number), "--json", "number,state,labels");
+    if (isPickable(issue, attempted)) return number;
+  }
+  return null;
 }
 
 // The issue search behind pickIssue: oldest first, nothing held, nothing with a PR already.
@@ -518,6 +533,8 @@ async function main() {
     process.once("SIGINT", () => process.exit(130));
   });
 
+  // Issues this run has built or held: never picked twice in one run.
+  const attempted = new Set();
   while (!interrupted) {
     const [pr] = openAgentPrs();
     if (pr) {
@@ -529,8 +546,9 @@ async function main() {
       if (once) return;
       continue;
     }
-    const issue = issueArg ?? pickIssue(ctx.maintainer);
+    const issue = issueArg ?? pickIssue(ctx.maintainer, attempted);
     if (!issue) return log("No open task issues to pick. Done.");
+    attempted.add(issue);
     const outcome = await build(ctx, issue);
     // Stop rather than hold issue after issue if sessions are failing (e.g. signed out).
     if (outcome === "failed") {

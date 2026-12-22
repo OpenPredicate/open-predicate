@@ -7,6 +7,7 @@ import {
   buildPrompt,
   ciVerdict,
   fixPrompt,
+  isPickable,
   MAX_CHANGED_LINES,
   mergeBlocker,
   pickSearch,
@@ -121,6 +122,21 @@ test("issues waiting on a decision are never picked", () => {
     assert.ok(search.includes(`-label:${label}`), label);
   }
   assert.ok(search.includes("-linked:pr"));
+});
+
+test("an issue held a moment ago is not picked again, even while the search still lists it", () => {
+  const issue = (labels = [], state = "OPEN") => ({
+    number: 32,
+    state,
+    labels: labels.map((name) => ({ name })),
+  });
+  assert.equal(isPickable(issue(["task"]), new Set()), true);
+  // The labels have caught up.
+  assert.equal(isPickable(issue(["task", "needs-human"]), new Set()), false);
+  assert.equal(isPickable(issue(["task", "needs-decision"]), new Set()), false);
+  // They haven't, but this run already built it.
+  assert.equal(isPickable(issue(["task"]), new Set([32])), false);
+  assert.equal(isPickable(issue(["task"], "CLOSED"), new Set()), false);
 });
 
 test("the build prompt names the issue and branch, the governance rules, and how to stop", () => {
