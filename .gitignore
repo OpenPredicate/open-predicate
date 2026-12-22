@@ -2,3 +2,6 @@ node_modules/
 .DS_Store
 *.log
 .claude/settings.local.json
+
+# Local agent loop transcripts
+.agent/
